@@ -1,0 +1,12 @@
+select "active", "full_name", "id", "score" from "pg_temp"."players" where (("score" >= $1) or ("full_name" = $2)) order by "score" desc, "id"  <-  8.0 | Bo
+select "full_name", "id" from "pg_temp"."players" where (("score" >= $1) or ("full_name" = $2)) and (not ("active" = $3)) order by "score" desc, "id" limit $4 offset $5  <-  1.0 | Bo | false | 2 | 1
+select "active", "full_name", "id", "score" from "pg_temp"."players" where ("score" is null)  <-  
+0
+4
+Bo, Ada "the" 'first', Di
+1 Ada "the" 'first', 3 Cy; drop table players
+Bo
+1
+1
+Ada "the" 'first', Bo, Dora
+0

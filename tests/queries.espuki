@@ -1,0 +1,65 @@
+# Queries made with functions: their SQL, and what the test server gives for them.
+import "../postgresql.espuki".
+import "../queries.espuki".
+import "server.espuki".
+
+Struct [$id Integer, $fullName U8String, $score Float64?, $active Boolean] → Player.
+
+core {players} (Table of Player) {table "pg_temp.players" of Player}.
+
+core {shown Statement $statement} TerminalText {
+  (statement $values) map {_ match [$none {"null"}, $some {_}]} → values.
+  TerminalText of ([statement $text, values separated by " | "] separated by "  <-  ")
+}.
+
+core {best players from Float64 $lowest named U8String $name} (Query on Player giving Player) {
+  all of (players); where {_ → player. ((player $score) at least ((Float64?) [$some lowest])) or ((player $fullName) is name)}; ordered down by $score; ordered by $id
+}.
+
+core {names from Float64 $lowest} (Query on Player giving (fields [$id, $fullName] of Player)) {
+  best players from lowest named "Bo"; where {not ((_ $active) is (false))}; select [$id, $fullName]; first 2 rows; _ after 1 rows
+}.
+
+core {without score} (Query on Player giving Player) {all of (players); where {(_ $score) is (nothing)}}.
+
+core {some players} (List of Player) {[
+  Player [$id 1, $fullName "Ada \"the\" 'first'", $score ((Float64?) [$some 9.5]), $active (true)],
+  Player [$id 2, $fullName "Bo", $score (nothing), $active (true)],
+  Player [$id 3, $fullName "Cy; drop table players", $score ((Float64?) [$some 7.25]), $active (true)],
+  Player [$id 4, $fullName "Di", $score ((Float64?) [$some 9.5]), $active (false)]
+]}.
+
+core {listed (PostgresqlResult of (List of Player)) $result} TerminalText {
+  TerminalText of (result match [$failed {message of _}, $succeeded {(_ map {_ $fullName}) separated by ", "}])
+}.
+core {listed (PostgresqlResult of (List of (fields [$id, $fullName] of Player))) $result} TerminalText {
+  TerminalText of (result match [
+    $failed {message of _},
+    $succeeded {(_ map {_ → row. [U8String of (row $id), row $fullName] separated by " "}) separated by ", "}
+  ])
+}.
+
+shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+  execute (statement "create temporary table players (id bigint, full_name text, score float8, active boolean)") on database; shown _; print _.
+  execute (insertion of (some players) in (players)) on database; shown _; print _.
+  rows of (best players from 8.0 named "Bo") from database; listed _; print _.
+  rows of (names from 1.0) from database; listed _; print _.
+  rows of (without score) from database; listed _; print _.
+  execute (change of [$fullName "Dora", $active (true)] in (players) where {(_ $id) is 4}) on database; shown _; print _.
+  execute (removal from (players) where {(_ $score) less than ((Float64?) [$some 8.0])}) on database; shown _; print _.
+  rows of (all of (players); ordered by $id) from database; listed _; print _.
+  execute (statement "drop table pg_temp.players") on database
+}.
+
+shell {main} Nothing {
+  print (shown (statement of (best players from 8.0 named "Bo"))).
+  print (shown (statement of (names from 1.0))).
+  print (shown (statement of (without score))).
+  server address; match [
+    $invalid {throw (_ $message)},
+    $valid {
+      _ → address.
+      with postgresql (test access at address) for NaturalNumber run {_ → database. use database}; shown _; print _.
+    }
+  ]
+}.

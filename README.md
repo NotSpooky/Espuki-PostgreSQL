@@ -42,6 +42,36 @@ Each operation gives `$succeeded` with its value or `$failed` with a `Postgresql
 Async blocks can share a pool. A block waits when the others use every connection. The next block finds a clean session, without
 an open transaction, temporary tables or changed settings. A connection that failed never comes back.
 
+## Queries made with functions
+
+`import "postgresql:queries.espuki".` adds functions that build statements for a table whose rows are a struct type:
+
+```text
+core {people} (Table of Person) {table "people" of Person}.
+
+core {adults in U8String $city from Integer $minimumAge} (Query on Person giving (fields [$id, $name] of Person)) {
+  all of (people); where {((_ $age) at least minimumAge) and ((_ $city) is city)}; ordered by $name; first 10 rows; select [$id, $name]
+}.
+```
+
+`rows of (adults in "Quito" from 18) from database` gives the rows with the two selected fields. The compiler knows the type of each
+column, so a comparison of `$age` with a text, or a column that the table does not have, does not compile. The parts of a query
+are values like any other, so a function can add a condition only when it needs it.
+
+| Function | SQL |
+|---|---|
+| `query where {condition}` | `where`, joined with `and` when there are several |
+| `is`, `is not`, `less than`, `at most`, `greater than`, `at least`, `and`, `or`, `not` | the conditions |
+| `ordered by $field`, `ordered down by $field` | `order by` |
+| `first 10 rows`, `after 20 rows` | `limit`, `offset` |
+| `select [$id, $name]` | the columns |
+| `insertion of rows in table` | `insert` |
+| `change of [$age 31] in table where {condition}` | `update` |
+| `removal from table where {condition}` | `delete` |
+
+The last three give statements for `execute`. The library does not compare the struct types with the tables of the server: a difference
+shows as a problem of the first statement that meets it. Joins, groups and the rest of SQL stay in `statement "..."`.
+
 ## What the compiler checks
 
 - The text of a statement is a constant of the program. Data can only be one of its values, which travel apart from the
@@ -93,5 +123,5 @@ server whose user `postgres` has the password `only-for-tests`, and they only ma
 
 ## Not done yet
 
-Queries made with functions, migrations, bulk copies, a time limit for each
+Joins and groups in the queries made with functions, migrations, bulk copies, a time limit for each
 statement, and columns of the types `numeric` (as `Decimal`), arrays, dates and enums, which a program reads and writes as text.
