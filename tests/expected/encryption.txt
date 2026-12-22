@@ -1,0 +1,7 @@
+1
+1
+The login failed: The key exchange of the connection used the group X25519MLKEM768, and the access only accepts secp521r1.
+The system refused `encrypt` for 127.0.0.1 port RELAY: IP address mismatch (code 64)
+The system refused `encrypt` for 127.0.0.1 port RELAY: unable to get local issuer certificate (code 20)
+The login failed: The answer to the request to encrypt the connection is not the one of a PostgreSQL server.
+The login failed: The server does not encrypt connections, and the access asks for it.

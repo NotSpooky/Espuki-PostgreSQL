@@ -1,0 +1,60 @@
+# Verified connections through `tests/encrypting_relay.pl`. The arguments are the address of the test server, the port of
+# the relay, the port of the relay that adds bytes, and the file with the authority of its certificate.
+import "../postgresql.espuki".
+import "server.espuki".
+import "streams".
+
+Struct [$server U8String, $port (port number), $earlyPort (port number), $authority FilePath] → Relays.
+
+core {port in U8String $text} (port number) {((port number) of (NaturalNumber from text)!)!}.
+
+core {relays in (List of U8String) $arguments} (Validated of Relays) {
+  ((length of arguments) equals 4) match [
+    $false {(Validated of Relays) [$invalid (ValidationError [$message "Give the server, two ports and a file."])]},
+    $true {
+      (Validated of Relays) [$valid (Relays [
+        $server (arguments at 0),
+        $port (port in (arguments at 1)),
+        $earlyPort (port in (arguments at 2)),
+        $authority (FilePath of (arguments at 3))
+      ])]
+    }
+  ]
+}.
+
+input {given relays} (Validated of Relays) {program arguments; relays in _}.
+
+core {
+  access to host U8String $host through (port number) $relayPort trusting FilePath? $authority in groups (List of U8String) $groups
+} PostgresqlAccess {
+  test access at host; _ with [
+    $port relayPort,
+    $encryption (PostgresqlEncryption [$verified [$certificates authority, $groups groups]])
+  ]
+}.
+
+core {trusted FilePath $authority} FilePath? {(FilePath?) [$some authority]}.
+core {nobody} FilePath? {nothing}.
+
+shell {report PostgresqlAccess $access} Nothing {
+  with postgresql access for NaturalNumber run {_ → database. execute (statement "select 1") on database}; shown _; print _.
+}.
+
+shell {main} Nothing {
+  given relays; match [
+    $invalid {throw (_ $message)},
+    $valid {
+      _ → relays.
+      trusted (relays $authority) → authority.
+      report (access to host "localhost" through (relays $port) trusting authority in groups []).
+      report (access to host "localhost" through (relays $port) trusting authority in groups ["X25519MLKEM768"]).
+      report (access to host "localhost" through (relays $port) trusting authority in groups ["secp521r1"]).
+      # The certificate is not for this name of the same machine, or nobody that the system trusts signed it.
+      report (access to host "127.0.0.1" through (relays $port) trusting authority in groups []).
+      report (access to host "localhost" through (relays $port) trusting (nobody) in groups []).
+      report (access to host "localhost" through (relays $earlyPort) trusting authority in groups []).
+      # The test server does not encrypt.
+      report (access to host (relays $server) through 5432 trusting authority in groups []).
+    }
+  ]
+}.

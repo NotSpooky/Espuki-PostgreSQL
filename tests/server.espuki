@@ -14,7 +14,11 @@ core {password U8String $text} U8String? {(U8String?) [$some text]}.
 
 # The access to the test server, whose password protects nothing, with a short limit for statements.
 core {test access at U8String $address} PostgresqlAccess {
-  (access to "postgres" as "postgres" at address) with [$password (password "only-for-tests"), $limit 2000]
+  (access to "postgres" as "postgres" at address) with [
+    $encryption (PostgresqlEncryption [$none (nothing)]),
+    $password (password "only-for-tests"),
+    $limit 2000
+  ]
 }.
 
 core {shown (PostgresqlResult of NaturalNumber) $result} TerminalText {

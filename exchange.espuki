@@ -535,6 +535,102 @@ core {SystemStream $stream after login (PostgresqlResult of Nothing) $login} (Po
   login match [$failed {_ fails SystemStream}, $succeeded {(PostgresqlResult of SystemStream) [$succeeded stream]}]
 }.
 
+# The request to encrypt a connection, which comes before every other message: its length and its code (SSLRequest).
+core {encryption request} (byte list) {[0, 0, 0, 8, 4, 210, 22, 47]}.
+
+# The problem of an answer to the request to encrypt, or nothing when the server accepts with `S`. More bytes after the
+# answer are not encrypted, so somebody else can have added them (CVE-2021-23222).
+core {problem of encryption answer (byte list) $answer} U8String? {
+  (answer equals ((byte list) of [83])) match [
+    $true {nothing},
+    $false {
+      (answer equals ((byte list) of [78])) match [
+        $true {(U8String?) [$some "The server does not encrypt connections, and the access asks for it."]},
+        $false {(U8String?) [$some "The answer to the request to encrypt the connection is not the one of a PostgreSQL server."]}
+      ]
+    }
+  ]
+}.
+
+# What both sides agreed on, unless the key exchange used a group that the program does not accept.
+core {SystemEncryption $agreed accepted among (List of U8String) $groups} (PostgresqlResult of Nothing) {
+  (agreed $group) match [$none {"without a name"}, $some {_}] → group.
+  (((length of groups) equals 0) or (groups contains group)) match [
+    $true {finished login},
+    $false {
+      login failure ([
+        "The key exchange of the connection used the group ", group, ", and the access only accepts ", groups separated by ", ", "."
+      ] separated by "")
+    }
+  ]
+}.
+
+# Encrypts a new connection as the access says, before anything of the program goes through it.
+shell {protect SystemStream $stream with PostgresqlAccess $access} (PostgresqlResult of Nothing) {
+  (access $encryption) match [
+    $none {finished login},
+    $verified {
+      _ → wanted.
+      write (encryption request) to stream; match [
+        $failed {_ fails Nothing},
+        $succeeded {
+          bytes arriving at stream; match [
+            $invalid {_ fails Nothing},
+            $valid {
+              (problem of encryption answer _) match [
+                $some {login failure _},
+                $none {
+                  encrypt stream for host (access $host) trusting (wanted $certificates); match [
+                    $invalid {_ fails Nothing},
+                    $valid {_ accepted among (wanted $groups)}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+shell {start session on SystemStream $stream with PostgresqlAccess $access} (PostgresqlResult of Nothing) {
+  protect stream with access; match [
+    $failed {_ fails Nothing},
+    $succeeded {log in on stream with access}
+  ]
+}.
+
+# A connection to the first address of a host that answers, or the problem of the last one.
+shell {connection to U8String $host at (port number) $remotePort} (PostgresqlResult of SystemStream) {
+  ip addresses of host; match [
+    $invalid {_ fails SystemStream},
+    $valid {connection to one of _ at remotePort}
+  ]
+}.
+
+shell {connection to one of (List of U8String) $addresses at (port number) $remotePort} (PostgresqlResult of SystemStream) {
+  (first of addresses) match [
+    $none {no address},
+    $some {
+      connect to _ at remotePort → tried.
+      tried match [
+        $succeeded {result of tried},
+        $failed {
+          (addresses has more than one) match [
+            $true {connection to one of (rest of addresses) at remotePort},
+            $false {result of tried}
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+core {(List of U8String) $addresses has more than one} Boolean {(length of addresses) greater than 1}.
+core {rest of (List of U8String) $addresses} (List of U8String) {addresses without first 1}.
+core {no address} (PostgresqlResult of SystemStream) {(PostgresqlProblem [$login "The host has no address."]) fails SystemStream}.
+
 # The milliseconds that each step before the first statement can take.
 core {time to connect with PostgresqlAccess $access} NaturalNumber {NaturalNumber of (access $connectLimit)}.
 
@@ -543,7 +639,7 @@ shell {stream logged in with PostgresqlAccess $access} (PostgresqlResult of Syst
   (access $password) match [$none {}, $some {_ → password. hide password in error messages}].
   time to connect with access → limit.
   (PostgresqlResult of SystemStream) result of (async {
-    connect to (access $address) at (access $port); result of _
+    connection to (access $host) at (access $port)
   }) within limit milliseconds; _ within limit; match [
     $failed {_ fails SystemStream},
     $succeeded {
@@ -551,7 +647,7 @@ shell {stream logged in with PostgresqlAccess $access} (PostgresqlResult of Syst
       # The queue closes when the login ended well.
       queue Nothing → ready.
       try {
-        (PostgresqlResult of Nothing) result of (async {log in on stream with access}) within limit milliseconds; _ within limit → login.
+        (PostgresqlResult of Nothing) result of (async {start session on stream with access}) within limit milliseconds; _ within limit → login.
         login match [$failed {nothing}, $succeeded {close ready}].
         stream after login login
       } finally {(ready is closed) match [$true {nothing}, $false {leave stream}]}

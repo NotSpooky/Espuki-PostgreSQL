@@ -45,12 +45,23 @@ core {PostgresqlResult of Type $valueType} Type {Sum [$failed PostgresqlProblem,
 # The milliseconds that a statement can take.
 core {statement milliseconds} Type {Bounded [$minimum 1, $maximum 2_147_483_647]}.
 
-# What a program needs to connect: the IP address and the port of the server, the database, the user, the password if the
+# How a connection is protected from others on the network. With `$verified`, everything after the first request is
+# encrypted, and the server proves that it is the host with a certificate that the system trusts, or one that the
+# authorities in the file `$certificates` signed. When `$groups` has names, such as `X25519MLKEM768`, the key exchange must
+# use one of them, and the program closes the connection before the login when it uses another. With `$none`, others can
+# read and change everything, so it is only for a server on the same machine or on a network that nobody else uses.
+Sum [
+  $verified (Struct [$certificates FilePath?, $groups (List of U8String)]),
+  $none Nothing
+] → PostgresqlEncryption.
+
+# What a program needs to connect: the name or the IP address of the host and the port of the server, the database, the user, the password if the
 # server asks for one, the milliseconds that a statement can take, and the ones that connecting and the login can
 # take each. `access to _ as _ at _` makes it.
 Struct [
-  $address U8String,
+  $host U8String,
   $port (port number),
+  $encryption PostgresqlEncryption,
   $database U8String,
   $user U8String,
   $password U8String?,
@@ -58,12 +69,13 @@ Struct [
   $connectLimit (statement milliseconds)
 ] → PostgresqlAccess.
 
-# The access to a database as a user at an IP address, with the port 5432, no password, 3 minutes for each statement
-# and 10 seconds to connect and to log in.
-core {access to U8String $database as U8String $user at U8String $address} PostgresqlAccess {
+# The access to a database as a user at a host, with the port 5432, a verified and encrypted connection, no password, 3
+# minutes for each statement and 10 seconds to connect and to log in.
+core {access to U8String $database as U8String $user at U8String $host} PostgresqlAccess {
   PostgresqlAccess [
-    $address address,
+    $host host,
     $port 5432,
+    $encryption (PostgresqlEncryption [$verified [$certificates (nothing), $groups []]]),
     $database database,
     $user user,
     $password (nothing),

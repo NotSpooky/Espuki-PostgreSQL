@@ -25,7 +25,7 @@ shell {players on PostgresqlConnection $database} (PostgresqlResult of (List of 
 ```
 
 `with postgresql access for T run {_ → database. ...}` connects, runs the block with the connection and closes it, also
-when the block throws or something cancels it. `access to "shop" as "app" at "10.0.0.5"` makes the access, and
+when the block throws or something cancels it. `access to "shop" as "app" at "db.example.com"` makes the access, and
 `access with [$password ..., $limit ...]` changes it.
 
 | Operation | What it gives |
@@ -77,8 +77,14 @@ then `$rolledBack`, and never a success.
 
 - With a password, the server must ask for it by SCRAM-SHA-256 and prove that it knows it too. The library does not
   send the password, and does not answer the older logins, which protect it less.
-- **The connection is not encrypted yet.** Others on the network can read the statements and the rows. Use it on one
-  machine or a private network until the library has encryption.
+- The connection is encrypted, and the certificate of the server must be for the name of the host. The system must trust the
+  authority that signed it, or `$certificates` gives a file with the authority. The program sends nothing of its own,
+  not even the user, before that.
+- `$groups` limits the groups of the key exchange, for example to `X25519MLKEM768`, which also protects against future quantum
+  computers. The program checks the group before the login.
+- `access with [$encryption (PostgresqlEncryption [$none (nothing)])]` turns all of this off. Others on the network can
+  then read and change the statements and the rows, so use it only for a server on the same machine or on a network of your own.
+- Only native programs (`espuki build`) can encrypt. `espuki run` gives a problem instead.
 
 ## Tests
 
@@ -87,5 +93,5 @@ server whose user `postgres` has the password `only-for-tests`, and they only ma
 
 ## Not done yet
 
-Encryption, host names, queries made with functions, migrations, bulk copies, a time limit for each
+Queries made with functions, migrations, bulk copies, a time limit for each
 statement, and columns of the types `numeric` (as `Decimal`), arrays, dates and enums, which a program reads and writes as text.
