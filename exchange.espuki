@@ -345,7 +345,8 @@ shell {prove U8String $password on SystemStream $stream} (PostgresqlResult of No
 }.
 
 core {connection on SystemStream $stream limited to (statement milliseconds) $limit} PostgresqlConnection {
-  PostgresqlConnection [$stream stream, $limit (NaturalNumber of limit)]
+  NaturalNumber of limit → milliseconds.
+  PostgresqlConnection [$stream stream, $limit milliseconds, $sessionLimit milliseconds]
 }.
 
 # The text at the start of the message "CommandComplete", such as `INSERT 0 3`, ends with the count of rows.
@@ -428,9 +429,45 @@ core {(PostgresqlResult of ServerAnswer) $result keeps the connection} Boolean {
   ]
 }.
 
+# The statements before and after one with a limit of its own, or nothing when the session has the same one.
+core {limit change of PostgresqlConnection $database} (Struct [$before Statement, $after Statement])? {
+  ((database $limit) equals (database $sessionLimit)) match [
+    $true {nothing},
+    $false {
+      ((Struct [$before Statement, $after Statement])?) [$some [
+        $before (limit statement for (database $limit)), $after (limit statement for (database $sessionLimit))
+      ]]
+    }
+  ]
+}.
+
+core {limit statement for NaturalNumber $milliseconds} Statement {
+  Statement [$text ("set statement_timeout = " joined with (U8String of milliseconds)), $values []]
+}.
+
+# Runs a statement with the limit of its connection and gives what the server answers.
+shell {answer of PostgresqlConnection $database to Statement $asked} (PostgresqlResult of StatementAnswer) {
+  (limit change of database) match [
+    $none {plain answer of database to asked},
+    $some {
+      _ → change.
+      plain answer of database to (change $before); match [
+        $failed {_ fails StatementAnswer},
+        $succeeded {
+          plain answer of database to asked → result.
+          # This only fails in a transaction that failed, whose end also undoes the first change, or when the
+          # connection closed.
+          plain answer of database to (change $after); match [$failed {nothing}, $succeeded {nothing}].
+          result
+        }
+      ]
+    }
+  ]
+}.
+
 # Runs a statement and gives what the server answers. When the answer is late or something cancels the wait, the
 # stream closes, so that the next statement cannot read the rest of this answer: it gives an error.
-shell {answer of PostgresqlConnection $database to Statement $asked} (PostgresqlResult of StatementAnswer) {
+shell {plain answer of PostgresqlConnection $database to Statement $asked} (PostgresqlResult of StatementAnswer) {
   database $stream → stream.
   # The queue closes when the whole answer arrived.
   queue Nothing → complete.

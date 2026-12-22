@@ -1,0 +1,14 @@
+0
+3
+the same lines
+The server refused the operation: duplicate key value violates unique constraint "lines_number_key" (code 23505)
+3
+100000
+40000 lines from 20
+40000 lines from 40020
+19980 lines from 80020
+99980
+The server refused the operation: relation "nothing" does not exist (code 42P01)
+1
+The program has no more lines.
+The system refused `write` for a closed stream: The program already closed it.

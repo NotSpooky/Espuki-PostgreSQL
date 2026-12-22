@@ -72,6 +72,18 @@ are values like any other, so a function can add a condition only when it needs 
 The last three give statements for `execute`. The library does not compare the struct types with the tables of the server: a difference
 shows as a problem of the first statement that meets it. Joins, groups and the rest of SQL stay in `statement "..."`.
 
+## Many rows
+
+`import "postgresql:bulk.espuki".` adds operations that send and read many rows:
+
+| Operation | What it gives |
+|---|---|
+| `copy rows into table on database` | adds the rows of a list with one `copy`, faster than `insertion of _ in _` |
+| `copy into table on database each {_ → count. ...}` | asks the block for the next rows until it gives none, so they do not have to fit in memory |
+| `read query from database in parts of 1000 each {_ → part. ...}` | runs the block with each part of the rows |
+
+A `copy` adds all the rows or none.
+
 ## Migrations and retries
 
 `import "postgresql:migrations.espuki".` adds `migrate database with migrations`, which applies the changes of a list that the database
@@ -116,7 +128,8 @@ A problem of the server has every field that it sent: the code (SQLSTATE), the m
 the table, the column, the constraint and the rest. `message of problem` leaves out the ones that can quote data of the
 database, so a program chooses whether to print them.
 
-The server stops a statement after 3 minutes, or after the `$limit` of the access. If no answer comes 5 seconds after
+The server stops a statement after 3 minutes, or after the `$limit` of the access. `execute statement on (database limited to
+10_000 milliseconds)` gives one statement another limit. If no answer comes 5 seconds after
 that, the program closes the connection and gives `$late`.
 
 When a statement of a transaction fails and the program goes on, the server undoes the whole transaction at the end. The result is
@@ -142,5 +155,5 @@ server whose user `postgres` has the password `only-for-tests`, and they only ma
 
 ## Not done yet
 
-Joins and groups in the queries made with functions, migrations outside a transaction, bulk copies, a time limit for each
-statement, and columns of the types arrays, dates and enums, which a program reads and writes as text.
+Joins and groups in the queries made with functions, migrations outside a transaction, `copy ... to stdout`, the binding of a login to its
+certificate, and types for arrays, dates and enums, which a program reads and writes as text.

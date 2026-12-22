@@ -1,0 +1,178 @@
+# Many rows without holding all of them in memory: `copy` sends the rows of a table in parts, and a query can give its rows in
+# parts.
+import "exchange.espuki".
+import "postgresql.espuki".
+import "protocol.espuki".
+import "queries.espuki" only [{Table of _}, {column named _}, {Query on _ giving _}, {statement of _}].
+import "streams".
+import "time".
+import "types".
+import "values.espuki".
+
+# A value as the text format of `copy` writes it: `\N` for a null, and a backslash before the characters that end a
+# value or a row and before each backslash.
+core {copied U8String? $value} U8String {
+  value match [
+    $none {"\\N"},
+    $some {
+      _ split by "\\"; separated by "\\\\"; split by "\t"; separated by "\\t"; split by "\n"; separated by "\\n"; split by "\r"; separated by "\\r"
+    }
+  ]
+}.
+
+# The message "CopyData" with some rows.
+core {copy message of (List of (Type $rowType)) $rows} (byte list) {
+  rows map {
+    _ → row.
+    ((fields of rowType)! map {_ $name → name. copied (sent (row name))}) separated by "\t"; joined with "\n"
+  }; separated by "" → text.
+  message 100 with (utf8 bytes of text)
+}.
+
+core {copy statement for (Table of (Type $rowType)) $table} Statement {
+  ((fields of rowType)! map {column named (_ $name)}) separated by ", " → columns.
+  Statement [$text (["copy ", table $name, " (", columns, ") from stdin"] separated by ""), $values []]
+}.
+
+# The messages that end a copy: that its data is complete, or that the program gave up, which undoes all of it.
+core {copy end} (byte list) {(message 99 with []) followed by (message 83 with [])}.
+
+core {no more (List of (Type $rowType)) $rows} Boolean {(length of rows) equals 0}.
+core {NaturalNumber $count and (List of (Type $rowType)) $rows} NaturalNumber {(count plus (length of rows))!}.
+core {ServerAnswer $answer waits for data} Boolean {(answer $messages) end with ["G"]}.
+
+# The result of a write as the one of an operation.
+core {result of sending (outcome of Nothing) $given} (PostgresqlResult of Nothing) {
+  given match [$failed {_ fails Nothing}, $succeeded {finished login}]
+}.
+
+core {(PostgresqlResult of StatementAnswer) $result ends the copy} (PostgresqlResult of NaturalNumber) {
+  result match [$failed {_ fails NaturalNumber}, $succeeded {count in _}]
+}.
+
+core {answer in (PostgresqlResult of ServerAnswer) $result} (PostgresqlResult of StatementAnswer) {
+  result match [$failed {_ fails StatementAnswer}, $succeeded {statement answer in _}]
+}.
+
+# Adds many rows to a table with one `copy`. The block gives the next rows for the count of the ones before them, and an
+# empty list at the end. Gives how many rows the server added, which is all of them or none. While the copy goes on, the block
+# cannot use the connection.
+shell {
+  copy into (Table of (Type $rowType)) $table on PostgresqlConnection $database each
+  (ShellBlock [$input NaturalNumber, $result (List of rowType)]) $next
+} (PostgresqlResult of NaturalNumber) {
+  database $stream → stream.
+  wait for (database $limit) → limit.
+  # The queue closes when the server ended the copy.
+  queue Nothing → complete.
+  try {
+    (PostgresqlResult of ServerAnswer) result of (async {
+      ask stream with (statement messages ((copy statement for table) $text) with []) until ["Z", "G"] about (text of (copy statement for table))
+    }) within limit milliseconds; _ within limit; match [
+      $failed {
+        _ → problem.
+        ((problem fails ServerAnswer) keeps the connection) match [$true {close complete}, $false {nothing}].
+        problem fails NaturalNumber
+      },
+      $succeeded {
+        send rows of rowType after 0 to stream within limit each {next of _}; match [
+          $failed {_ fails NaturalNumber},
+          $succeeded {
+            (PostgresqlResult of ServerAnswer) result of (async {
+              ask stream with (copy end) until ["Z"] about (text of (copy statement for table))
+            }) within limit milliseconds; _ within limit → result.
+            (result keeps the connection) match [$true {close complete}, $false {nothing}].
+            (answer in result) ends the copy
+          }
+        ]
+      }
+    ]
+  } finally {(complete is closed) match [$true {nothing}, $false {leave stream}]}
+}.
+
+# Sends the parts of a copy until an empty one. The server reads and drops them after a problem, which its answer at the end
+# has.
+shell {
+  send rows of Type $rowType after NaturalNumber $count to SystemStream $stream within NaturalNumber $limit each
+  (ShellBlock [$input NaturalNumber, $result (List of rowType)]) $next
+} (PostgresqlResult of Nothing) {
+  next of count → rows.
+  (no more rows) match [
+    $true {finished login},
+    $false {
+      (outcome of Nothing) result of (async {write (copy message of rows) to stream}) within limit milliseconds; match [
+        $late {late copy after limit},
+        $finished {
+          (result of sending _) match [
+            $failed {_ fails Nothing},
+            $succeeded {send rows of rowType after (count and rows) to stream within limit each next}
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+core {late copy after NaturalNumber $milliseconds} (PostgresqlResult of Nothing) {(PostgresqlProblem [$late milliseconds]) fails Nothing}.
+
+# Adds the rows of a list to a table with one `copy`, faster than `insertion of _ in _` for many rows.
+shell {
+  copy (List of (Type $rowType)) $rows into (Table of rowType) $table on PostgresqlConnection $database
+} (PostgresqlResult of NaturalNumber) {
+  copy into table on database each {part of rows after _}
+}.
+
+# The next 10000 rows of a list.
+core {part of (List of (Type $rowType)) $rows after NaturalNumber $count} (List of rowType) {
+  (rows without first count) → left.
+  ((length of left) greater than 10_000) match [$true {first 10_000 of left}, $false {left}]
+}.
+
+# The statements that read a query in parts, through a cursor of the server.
+core {cursor for (Query on (Type $source) giving (Type $rowType)) $query} Statement {
+  statement of query → asked.
+  asked with [$text ("declare espuki_rows no scroll cursor for " joined with (asked $text))]
+}.
+
+core {fetch NaturalNumber $size rows} Statement {
+  Statement [$text (["fetch ", U8String of size, " from espuki_rows"] separated by ""), $values []]
+}.
+
+core {NaturalNumber $count rows read} (PostgresqlResult of NaturalNumber) {(PostgresqlResult of NaturalNumber) [$succeeded count]}.
+
+# Reads the rows of a query in parts of at most `size` rows, in one transaction, and runs a block with each part. Gives how many
+# rows it read.
+shell {
+  read (Query on (Type $source) giving (Type $rowType)) $query from PostgresqlConnection $database in parts of (Bounded [$minimum 1, $maximum 1_000_000]) $size
+  each (ShellBlock [$input (List of rowType), $result Nothing]) $work
+} (PostgresqlResult of NaturalNumber) {
+  transaction on database for NaturalNumber run {
+    _ → reading.
+    execute (cursor for query) on reading; match [
+      $failed {_ fails NaturalNumber},
+      $succeeded {read the parts of rowType after 0 from reading with (fetch statement of size) each work}
+    ]
+  }
+}.
+
+core {fetch statement of (Bounded [$minimum 1, $maximum 1_000_000]) $size} Statement {fetch (NaturalNumber of size) rows}.
+
+# Reads parts until an empty one.
+shell {
+  read the parts of Type $rowType after NaturalNumber $count from PostgresqlConnection $database with Statement $next each
+  (ShellBlock [$input (List of rowType), $result Nothing]) $work
+} (PostgresqlResult of NaturalNumber) {
+  read rowType rows of next from database; match [
+    $failed {_ fails NaturalNumber},
+    $succeeded {
+      _ → rows.
+      (no more rows) match [
+        $true {count rows read},
+        $false {
+          work of rows.
+          read the parts of rowType after (count and rows) from database with next each work
+        }
+      ]
+    }
+  ]
+}.

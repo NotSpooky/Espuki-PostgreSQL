@@ -62,16 +62,24 @@ core {
   query with [$conditions ((query $conditions) followed by [condition of (the columns of source)])]
 }.
 
+# The type of a query with an order, which proves that the table has its column.
+core {type for rows of Type $rowType from Type $source by Symbol $field} Type {
+  assert ((fields of source)! any {(_ $name) equals field}) because "A query orders its rows by a column of the table.".
+  Query on source giving rowType
+}.
+
 # The rows of a query in the order of a column, from the smallest value, with the missing ones at the end. A second order
 # counts between equal rows.
-core {(Query on (Type $source) giving (Type $rowType)) $query ordered by Symbol $field} (Query on source giving rowType) {
-  assert ((fields of source)! any {(_ $name) equals field}) because "A query orders its rows by a column of the table.".
+core {
+  (Query on (Type $source) giving (Type $rowType)) $query ordered by Symbol $field
+} (type for rows of rowType from source by field) {
   query with [$order ((query $order) followed by [column named field])]
 }.
 
 # The rows of a query in the order of a column, from the largest value, with the missing ones at the start.
-core {(Query on (Type $source) giving (Type $rowType)) $query ordered down by Symbol $field} (Query on source giving rowType) {
-  assert ((fields of source)! any {(_ $name) equals field}) because "A query orders its rows by a column of the table.".
+core {
+  (Query on (Type $source) giving (Type $rowType)) $query ordered down by Symbol $field
+} (type for rows of rowType from source by field) {
   query with [$order ((query $order) followed by [(column named field) joined with " desc"])]
 }.
 

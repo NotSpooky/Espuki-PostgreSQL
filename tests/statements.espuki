@@ -57,6 +57,10 @@ shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
   execute (statement "selec 1") on database; shown _; print _.
   read Player rows of (statement "select id, full_name, score, null as active from players") from database; shown _; print _.
   execute (statement "select pg_sleep(3)") on database; shown _; print _.
+  # A limit for one statement, longer or shorter than the one of the session, which stays.
+  execute (statement "select pg_sleep(2.2)") on (database limited to 4000 milliseconds); shown _; print _.
+  execute (statement "select pg_sleep(1)") on (database limited to 50 milliseconds); shown _; print _.
+  execute (statement "select 1 where current_setting('statement_timeout') = '2s'") on database; shown _; print _.
   execute (statement "update players set score = 0 where active") on database; shown _; print _.
   execute (statement "copy players from stdin") on database; shown _; print _.
   done

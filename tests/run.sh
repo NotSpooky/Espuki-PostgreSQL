@@ -40,7 +40,7 @@ run_test() {
   if diff "tests/expected/$name.txt" "$build/$name.txt"; then echo "passed $name"; else echo "FAILED $name"; return 1; fi
 }
 pids=""
-for name in login values statements refusals transactions pool queries migrations decimals; do
+for name in login values statements refusals transactions pool queries migrations decimals bulk; do
   run_test "$name" &
   pids="$pids $!"
 done

@@ -86,7 +86,18 @@ core {access to U8String $database as U8String $user at U8String $host} Postgres
 }.
 
 # A connection that is ready for statements. It ends with the block that receives it, and one statement uses it at a time.
-Exclusive of (Scoped of (Struct [$stream SystemStream, $limit NaturalNumber])) → PostgresqlConnection.
+# `$limit` is the most milliseconds for a statement, and `$sessionLimit` the ones that the server knows.
+Exclusive of (Scoped of (Struct [
+  $stream SystemStream,
+  $limit NaturalNumber,
+  $sessionLimit NaturalNumber
+])) → PostgresqlConnection.
+
+# A connection whose statements have another limit, for one statement or a few, as in
+# `execute report on (database limited to 600_000 milliseconds)`.
+core {PostgresqlConnection $database limited to (statement milliseconds) $limit milliseconds} PostgresqlConnection {
+  database with [$limit (NaturalNumber of limit)]
+}.
 
 # A problem in one line that never quotes data of the database.
 core {message of PostgresqlProblem $problem} U8String {
