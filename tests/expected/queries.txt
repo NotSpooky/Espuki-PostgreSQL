@@ -10,3 +10,11 @@ Bo
 1
 Ada "the" 'first', Bo, Dora
 0
+The table and the type agree.
+The table "pg_temp"."samples" differs from its type: the field for the column `note` cannot hold the type character varying(20); the field for the column `price` cannot hold the type numeric(9,2); the field for the column `ratio` cannot hold the type numeric.
+The table "pg_temp"."players" differs from its type: the column `active` can be null and its field cannot be missing; the column `full_name` can be null and its field cannot be missing; the column `id` can be null and its field cannot be missing.
+The table "pg_temp"."players" differs from its type: there is no column `city`; the field for the column `full_name` cannot hold the type text; the column `score` can be null and its field cannot be missing.
+The table "pg_temp"."nobody" differs from its type: the database has no table with this name.
+1
+3.50,4.0,2026-01-31
+0

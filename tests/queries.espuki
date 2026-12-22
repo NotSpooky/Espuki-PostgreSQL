@@ -1,6 +1,7 @@
 # Queries made with functions: their SQL, and what the test server gives for them.
 import "../postgresql.espuki".
 import "../queries.espuki".
+import "decimal".
 import "server.espuki".
 
 Struct [$id Integer, $fullName U8String, $score Float64?, $active Boolean] → Player.
@@ -39,6 +40,32 @@ core {listed (PostgresqlResult of (List of (fields [$id, $fullName] of Player)))
   ])
 }.
 
+# Types that differ from the table of the players, and one with every kind of field for a table that agrees with it.
+Struct [$id Integer?, $fullName Integer?, $score U8String, $city U8String] → OtherPlayer.
+Struct [$whole Integer, $small (Bounded [$minimum 0, $maximum 9]), $price (Decimal 2), $ratio Float64, $note U8String?, $placed U8String] → Sample.
+Struct [$price (Decimal 1), $ratio (Decimal 2), $note Boolean?] → OtherSample.
+core {other players} (Table of OtherPlayer) {table "pg_temp.players" of OtherPlayer}.
+core {samples} (Table of Sample) {table "pg_temp.samples" of Sample}.
+core {other samples} (Table of OtherSample) {table "pg_temp.samples" of OtherSample}.
+core {missing} (Table of Player) {table "pg_temp.nobody" of Player}.
+core {comparison (PostgresqlResult of Nothing) $result} TerminalText {
+  TerminalText of (result match [$failed {message of _}, $succeeded {"The table and the type agree."}])
+}.
+
+shell {compare tables with PostgresqlConnection $database} Nothing {
+  execute (statement "create temporary table samples (whole int4 not null, small int2 not null, price numeric(9, 2) not null, ratio numeric not null, note varchar(20), placed date not null)") on database; shown _; print _.
+  compare (samples) with database; comparison _; print _.
+  compare (other samples) with database; comparison _; print _.
+  compare (players) with database; comparison _; print _.
+  compare (other players) with database; comparison _; print _.
+  compare (missing) with database; comparison _; print _.
+  execute (statement "insert into samples values (1, 2, 3.5, 4, null, '2026-01-31')") on database; shown _; print _.
+  rows of (all of (samples)) from database; samples in _; print _
+}.
+core {samples in (PostgresqlResult of (List of Sample)) $result} TerminalText {
+  TerminalText of (result match [$failed {message of _}, $succeeded {(_ map {[text of (_ $price), U8String of (_ $ratio), _ $placed] separated by ","}) separated by ";"}])
+}.
+
 shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
   execute (statement "create temporary table players (id bigint, full_name text, score float8, active boolean)") on database; shown _; print _.
   execute (insertion of (some players) in (players)) on database; shown _; print _.
@@ -48,6 +75,7 @@ shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
   execute (change of [$fullName "Dora", $active (true)] in (players) where {(_ $id) is 4}) on database; shown _; print _.
   execute (removal from (players) where {(_ $score) less than ((Float64?) [$some 8.0])}) on database; shown _; print _.
   rows of (all of (players); ordered by $id) from database; listed _; print _.
+  compare tables with database.
   execute (statement "drop table pg_temp.players") on database
 }.
 

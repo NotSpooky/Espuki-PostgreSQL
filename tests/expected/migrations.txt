@@ -5,6 +5,15 @@
 The server refused the operation: relation "nothing" does not exist (code 42P01)
 The migration 2 of the database is `ages`, and the one of the program in its place, `ages`, has another name or other statements. Add a new migration instead of changing one that ran.
 The database has 2 migrations and the program knows 1, so a newer program changed the database.
+1
+The server refused the operation: could not create unique index "names" (code 23505)
+1 people true,2 ages true,3 cleaned true
+0
+1
+1
+0
+1
+The migration 4 of the database, `names`, started outside a transaction and did not end. If no other program runs it now, look at what it did in the database. Then set `complete` to true in its row of espuki_migrations, or delete the row to run it again.
 id,name,age
 1
 The server refused the operation: busy (code 55P03) Attempts: 3

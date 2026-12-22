@@ -4,6 +4,7 @@
 #
 #   table "people" of Person → people.
 #   all of people; where {((_ $age) at least minimumAge) and ((_ $city) is "Quito")}; ordered by $name; first 10 rows; select [$id, $name]
+import "exchange.espuki".
 import "postgresql.espuki".
 import "types".
 import "values.espuki".
@@ -247,4 +248,116 @@ core {
 } Statement {
   (condition of (the columns of rowType)) $parts → chosen.
   statement in (flattened [text (["delete from ", table $name, " where "] separated by ""), chosen])
+}.
+
+# A column of a table in the database: its name, the name of its type in the catalog of the server, the type as SQL writes it,
+# how many decimal places it has if the type says it, and whether it can be null.
+Struct [$name U8String, $kind U8String, $type U8String, $scale NaturalNumber?, $nullable Boolean] → TableColumn.
+
+# The columns of a table or a view. The server does not know whether a column of a view can be null, so it counts as one that
+# cannot. A domain counts as the type that it limits.
+core {columns in (Table of (Type $rowType)) $table} Statement {
+  statement "select a.attname::text as name, t.typname::text as kind, format_type(a.atttypid, a.atttypmod) as type,
+      case when t.typname = 'numeric' and m.modifier >= 4 then greatest((((m.modifier - 4) & 2047) # 1024) - 1024, 0) end as scale,
+      c.relkind not in ('v', 'm') and not (a.attnotnull or d.typnotnull) as nullable
+    from pg_attribute a
+    join pg_class c on c.oid = a.attrelid
+    join pg_type d on d.oid = a.atttypid
+    join pg_type t on t.oid = case when d.typtype = 'd' then d.typbasetype else d.oid end
+    cross join lateral (select case when d.typtype = 'd' then d.typtypmod else a.atttypmod end as modifier) m
+    where a.attrelid = to_regclass($table) and a.attnum > 0 and not a.attisdropped" with [$table (table $name)]
+}.
+
+# Whether a column only has whole numbers.
+core {TableColumn $column has whole numbers} Boolean {
+  (["int2", "int4", "int8"] contains (column $kind)) or (column has numbers with at most 0 places)
+}.
+
+core {TableColumn $column has numbers with at most NaturalNumber $places places} Boolean {
+  (column $scale) match [$none {false}, $some {_ at most places}]
+}.
+
+# Whether a field of a type can hold the values of a column, apart from a null. A text holds the text of every value.
+core {Type $valueType holds TableColumn $column} Boolean {
+  (column kind of valueType) match [
+    $unsupported {false},
+    $optional {_ holds column},
+    $bounded {column has whole numbers},
+    $decimal {(column has whole numbers) or (column has numbers with at most _ places)},
+    $plain {
+      (valueType equals U8String) match [
+        $true {true},
+        $false {
+          (valueType equals Boolean) match [
+            $true {(column $kind) equals "bool"},
+            $false {
+              (valueType equals Float64) match [
+                $true {["int2", "int4", "int8", "float4", "float8", "numeric"] contains (column $kind)},
+                $false {column has whole numbers}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+core {Type $valueType can be missing} Boolean {
+  (column kind of valueType) match [
+    $optional {_ → innerType. not (innerType equals Nothing)},
+    $unsupported {false},
+    $bounded {false},
+    $decimal {false},
+    $plain {false}
+  ]
+}.
+
+# Why a field cannot hold the column with its name, or nothing when it can.
+core {difference between Type $valueType named U8String $name and (List of TableColumn) $columns} U8String? {
+  (first of columns where {(_ $name) equals name}) match [
+    $none {(U8String?) [$some (["there is no column `", name, "`"] separated by "")]},
+    $some {
+      _ → column.
+      (valueType holds column) match [
+        $false {(U8String?) [$some (["the field for the column `", name, "` cannot hold the type ", column $type] separated by "")]},
+        $true {
+          ((column $nullable) and (not (valueType can be missing))) match [
+            $true {(U8String?) [$some (["the column `", name, "` can be null and its field cannot be missing"] separated by "")]},
+            $false {nothing}
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# The result of a comparison of a table with the columns that the database has for it.
+core {(Table of (Type $rowType)) $table compared with (List of TableColumn) $columns} (PostgresqlResult of Nothing) {
+  ((length of columns) equals 0) match [
+    $true {table differs because "the database has no table with this name"},
+    $false {
+      (fields of rowType)! map {
+        _ → member.
+        (difference between (member $type) named (column name for (member $name)) and columns) match [$none {[]}, $some {[_]}]
+      }; flattened _ → differences.
+      ((length of differences) equals 0) match [
+        $true {(PostgresqlResult of Nothing) [$succeeded (nothing)]},
+        $false {table differs because (differences separated by "; ")}
+      ]
+    }
+  ]
+}.
+
+core {(Table of (Type $rowType)) $table differs because U8String $reason} (PostgresqlResult of Nothing) {
+  (PostgresqlResult of Nothing) [$failed (PostgresqlProblem [$table (["The table ", table $name, " differs from its type: ", reason, "."] separated by "")])]
+}.
+
+# Compares the type of a table with the one that the database has, so a program can stop when it starts and not at the first
+# row that does not fit. The table can have more columns than the type.
+shell {compare (Table of (Type $rowType)) $table with PostgresqlConnection $database} (PostgresqlResult of Nothing) {
+  read TableColumn rows of (columns in table) from database; match [
+    $failed {_ fails Nothing},
+    $succeeded {table compared with _}
+  ]
 }.

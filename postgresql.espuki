@@ -27,7 +27,7 @@ Struct [
 # Why an operation on a database failed: the server refused it, the system lost the connection, the login could not
 # go on, the server did not follow the protocol, a row does not fit its type, no answer came within some
 # milliseconds, every connection of a pool was in use for some milliseconds, the server undid a transaction because one of its statements failed, the program gave a reason to undo
-# it, or the migrations of the program are not the ones of the database.
+# it, or the migrations or a table of the program are not the ones of the database.
 Sum [
   $refused ServerProblem,
   $system SystemError,
@@ -38,7 +38,8 @@ Sum [
   $busy NaturalNumber,
   $rolledBack Nothing,
   $undone U8String,
-  $migration U8String
+  $migration U8String,
+  $table U8String
 ] → PostgresqlProblem.
 
 # What an operation gives.
@@ -122,7 +123,8 @@ core {message of PostgresqlProblem $problem} U8String {
     $busy {["Every connection of the pool was in use for ", U8String of _, " milliseconds."] separated by ""},
     $rolledBack {"The server undid the transaction, because one of its statements failed."},
     $undone {"The program undid the transaction: " joined with _},
-    $migration {_}
+    $migration {_},
+    $table {_}
   ]
 }.
 
@@ -293,8 +295,7 @@ core {(PostgresqlResult of (Type $resultType)) $result after commit StatementAns
 
 # Whether the same operation can work later without doing anything twice, for the module "retry": the server undid the work
 # because of other transactions, the program never reached a server that takes connections, or the work did not get a connection
-# of a pool. When a connection was lost or an
-# answer is late, nobody knows whether the server did the work, so the answer is no.
+# of a pool. When a connection was lost or an answer is late, nobody knows whether the server did the work, so the answer is no.
 core {PostgresqlProblem $problem is temporary} Boolean {
   problem match [
     $refused {
@@ -311,7 +312,8 @@ core {PostgresqlProblem $problem is temporary} Boolean {
     $busy {true},
     $rolledBack {false},
     $undone {false},
-    $migration {false}
+    $migration {false},
+    $table {false}
   ]
 }.
 

@@ -70,8 +70,12 @@ are values like any other, so a function can add a condition only when it needs 
 | `change of [$age 31] in table where {condition}` | `update` |
 | `removal from table where {condition}` | `delete` |
 
-The last three give statements for `execute`. The library does not compare the struct types with the tables of the server: a difference
-shows as a problem of the first statement that meets it. Joins, groups and the rest of SQL stay in `statement "..."`.
+The last three give statements for `execute`. Joins, groups and the rest of SQL stay in `statement "..."`.
+
+`compare (people) with database` checks that the table in the database has a column for each field, with a type that the field can hold,
+and that a column that can be null has an optional field. Otherwise it gives a problem with every difference. A program can do it when it
+starts. The table can have more columns than the type. The server does not know which columns of a view can be null, so there the
+comparison says nothing about them.
 
 ## Many rows
 
@@ -99,6 +103,18 @@ core {shop migrations} (List of Migration) {[
 
 Each one runs in a transaction with its record in the table `espuki_migrations`. A lock of the server lets one program migrate at a
 time. A migration that ran and changed later is a problem, and so is a database that a newer program changed.
+
+Some statements cannot run in a transaction. Each one is a migration of its own:
+
+```text
+migration "names" outside a transaction of (statement "create index concurrently names on people (name)")
+```
+
+Its record says that it started, and later that it is complete. If the program or the connection ends in between, nobody knows what the
+server did. Other programs then refuse to migrate until somebody looks at the database and corrects the record, as the problem explains.
+If the server refuses the statement, the migration can run again. An index that `concurrently` could not finish stays as an invalid one,
+so drop it first. A long statement needs more than the 3 minutes of a connection:
+`migrate (database limited to 3_600_000 milliseconds) with migrations`.
 
 For the module "retry" of the standard library, `problem is temporary` says whether repeating can help without doing anything twice, and
 `attempted result` gives a result as `attempt _` must.
@@ -157,8 +173,6 @@ server whose user `postgres` has the password `only-for-tests`, and they only ma
 ## Not done yet
 
 - Joins and groups in the queries made with functions.
-- A comparison of the struct types of a program with the tables of the server.
-- Migrations outside a transaction.
 - `copy ... to stdout`. `read query from database in parts of N each {...}` reads large results.
 - The binding of a login to the certificate of the server.
 - Types for arrays, dates and enums, which a program reads and writes as text.

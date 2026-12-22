@@ -421,6 +421,7 @@ core {(PostgresqlResult of ServerAnswer) $result keeps the connection} Boolean {
         $rolledBack {true},
         $undone {true},
         $migration {true},
+        $table {true},
         $system {false},
         $login {false},
         $protocol {false},
