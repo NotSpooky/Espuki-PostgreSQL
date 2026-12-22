@@ -26,8 +26,8 @@ Struct [
 
 # Why an operation on a database failed: the server refused it, the system lost the connection, the login could not
 # go on, the server did not follow the protocol, a row does not fit its type, no answer came within some
-# milliseconds, the server undid a transaction because one of its statements failed, or the program gave a reason to undo
-# it.
+# milliseconds, the server undid a transaction because one of its statements failed, the program gave a reason to undo
+# it, or the migrations of the program are not the ones of the database.
 Sum [
   $refused ServerProblem,
   $system SystemError,
@@ -36,7 +36,8 @@ Sum [
   $row RowProblem,
   $late NaturalNumber,
   $rolledBack Nothing,
-  $undone U8String
+  $undone U8String,
+  $migration U8String
 ] → PostgresqlProblem.
 
 # What an operation gives.
@@ -107,7 +108,8 @@ core {message of PostgresqlProblem $problem} U8String {
     },
     $late {["The server did not answer within ", U8String of _, " milliseconds."] separated by ""},
     $rolledBack {"The server undid the transaction, because one of its statements failed."},
-    $undone {"The program undid the transaction: " joined with _}
+    $undone {"The program undid the transaction: " joined with _},
+    $migration {_}
   ]
 }.
 
@@ -261,5 +263,35 @@ core {(PostgresqlResult of (Type $resultType)) $result after commit StatementAns
   ((answer $done) equals "COMMIT") match [
     $true {result},
     $false {(PostgresqlProblem [$rolledBack (nothing)]) fails resultType}
+  ]
+}.
+
+# Whether the same operation can work later without doing anything twice, for the module "retry": the server undid the work
+# because of other transactions, or the program never reached a server that takes connections. When a connection was lost or an
+# answer is late, nobody knows whether the server did the work, so the answer is no.
+core {PostgresqlProblem $problem is temporary} Boolean {
+  problem match [
+    $refused {
+      _ → refused.
+      # A serialization failure, a deadlock, a lock that is not available, too many connections, and a server that
+      # starts.
+      ["40001", "40P01", "55P03", "53300", "57P03"] contains (refused $code)
+    },
+    $system {(_ $operation) equals "connect"},
+    $login {false},
+    $protocol {false},
+    $row {false},
+    $late {false},
+    $rolledBack {false},
+    $undone {false},
+    $migration {false}
+  ]
+}.
+
+# A result as the module "retry" takes it from `attempt _`.
+core {attempted (PostgresqlResult of (Type $valueType)) $result} (Validated of valueType or PostgresqlProblem) {
+  result match [
+    $failed {(Validated of valueType or PostgresqlProblem) [$invalid _]},
+    $succeeded {(Validated of valueType or PostgresqlProblem) [$valid _]}
   ]
 }.

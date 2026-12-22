@@ -1,0 +1,175 @@
+# Changes of the tables of a database, in the order of a list that only grows. `migrate _ with _` applies the ones that the
+# database does not have, and refuses a list that does not start with the ones that it has.
+#
+#   core {shop migrations} (List of Migration) {[
+#     migration "people" of [statement "create table people (id bigint primary key, name text not null)"],
+#     migration "ages" of [statement "alter table people add column age bigint"]
+#   ]}.
+#
+# Each migration runs in a transaction together with its record in the table `espuki_migrations`, so it is there whole
+# or not at all. A lock of the server lets one program migrate at a time. A statement that cannot run in a transaction, such as
+# `create index concurrently`, cannot be in a migration.
+import "encodings".
+import "exchange.espuki".
+import "hashes".
+import "postgresql.espuki".
+import "streams".
+import "values.espuki".
+
+# A change of the database: its name and its statements.
+Struct [$name U8String, $statements (List of Statement)] → Migration.
+
+# A migration that the database has: its number, its name and the hash of its statements.
+Struct [$number NaturalNumber, $name U8String, $content U8String] → AppliedMigration.
+
+# What comes next: a migration with its number, nothing more, or a problem of the list.
+Sum [
+  $apply (Struct [$number NaturalNumber, $migration Migration]),
+  $complete Nothing,
+  $different U8String
+] → MigrationStep.
+
+core {migration U8String $name of (List of Statement) $statements} Migration {
+  assert ((length of statements) greater than 0) because "A migration has at least one statement.".
+  Migration [$name name, $statements statements]
+}.
+
+# The hash of the statements of a migration, each one with the count of its bytes, so two different lists never give
+# the same bytes.
+core {content of Migration $migration} U8String {
+  (migration $statements) map {
+    _ → statement.
+    ([statement $text] followed by ((statement $values) map {_ match [$none {"null"}, $some {"value " joined with _}]})) map {
+      utf8 bytes of _ → bytes.
+      (utf8 bytes of ((U8String of (length of bytes)) joined with ":")) followed by bytes
+    }; flattened _
+  }; flattened _; sha256 of _; hexadecimal text of _
+}.
+
+core {migration Migration $migration was applied as AppliedMigration $applied} Boolean {
+  ((applied $name) equals (migration $name)) and ((applied $content) equals (content of migration))
+}.
+
+# What comes next for a list of migrations and the ones that the database has, in their order.
+core {next of (List of Migration) $migrations after (List of AppliedMigration) $applied} MigrationStep {
+  length of applied → count.
+  (count greater than (length of migrations)) match [
+    $true {
+      MigrationStep [$different (
+        [
+          "The database has ", U8String of count, " migrations and the program knows ", U8String of (length of migrations),
+          ", so a newer program changed the database."
+        ] separated by ""
+      )]
+    },
+    $false {
+      ((first count of migrations) paired with applied) keep {_ → pair. not (migration (pair $first) was applied as (pair $second))} → changed.
+      (first of changed) match [
+        $some {
+          _ → pair.
+          MigrationStep [$different (
+            [
+              "The migration ", U8String of ((pair $second) $number), " of the database is `", (pair $second) $name,
+              "`, and the one of the program in its place, `", (pair $first) $name,
+              "`, has another name or other statements. Add a new migration instead of changing one that ran."
+            ] separated by ""
+          )]
+        },
+        $none {
+          (count equals (length of migrations)) match [
+            $true {MigrationStep [$complete (nothing)]},
+            $false {MigrationStep [$apply [$number (count plus 1)!, $migration (migrations at count)]]}
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+core {record of Migration $migration with number NaturalNumber $number} Statement {
+  statement "insert into espuki_migrations (number, name, content) values ($number, $name, $content)" with [
+    $number number, $name (migration $name), $content (content of migration)
+  ]
+}.
+
+core {NaturalNumber $count result} (PostgresqlResult of NaturalNumber) {(PostgresqlResult of NaturalNumber) [$succeeded count]}.
+
+core {Type $valueType refused because U8String $reason} (PostgresqlResult of valueType) {
+  (PostgresqlResult of valueType) [$failed (PostgresqlProblem [$migration reason])]
+}.
+
+# Runs some statements one after another until one fails.
+shell {run all of (List of Statement) $statements on PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+  (first of statements) match [
+    $none {0 result},
+    $some {
+      execute _ on database; match [
+        $failed {_ fails NaturalNumber},
+        $succeeded {run all of (statements after the first) on database}
+      ]
+    }
+  ]
+}.
+
+core {(List of Statement) $statements after the first} (List of Statement) {statements without first 1}.
+
+# The statements before each step: the lock, which ends with the transaction, and the table of the migrations.
+core {preparation} (List of Statement) {[
+  statement "select pg_advisory_xact_lock(7310577201)",
+  statement "create table if not exists espuki_migrations (number bigint primary key, name text not null, content text not null, applied_at timestamptz not null default now())"
+]}.
+
+core {applied migrations} Statement {statement "select number, name, content from espuki_migrations order by number"}.
+
+# Applies the next migration of a list in a transaction, and gives how many are left, itself among them.
+shell {take the next of (List of Migration) $migrations on PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+  transaction on database for NaturalNumber run {
+    _ → work.
+    run all of (preparation) on work; match [
+      $failed {_ fails NaturalNumber},
+      $succeeded {
+        _ → prepared.
+        read AppliedMigration rows of (applied migrations) from work; match [
+          $failed {_ fails NaturalNumber},
+          $succeeded {
+            (next of migrations after _) match [
+              $complete {prepared result},
+              $different {NaturalNumber refused because _},
+              $apply {
+                _ → step.
+                step $migration → migration.
+                run all of (migration $statements) on work; match [
+                  $failed {_ fails NaturalNumber},
+                  $succeeded {execute (record of migration with number (step $number)) on work}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}.
+
+# Applies the migrations that a database does not have, in order, and gives how many it applied. When one fails, the ones
+# before it stay.
+shell {migrate PostgresqlConnection $database with (List of Migration) $migrations} (PostgresqlResult of NaturalNumber) {
+  migrate database with migrations after 0
+}.
+
+# Applies migrations after some that this call already applied. Each step gives 1, or 0 when there is nothing left.
+shell {
+  migrate PostgresqlConnection $database with (List of Migration) $migrations after NaturalNumber $count
+} (PostgresqlResult of NaturalNumber) {
+  take the next of migrations on database; match [
+    $failed {_ fails NaturalNumber},
+    $succeeded {
+      (one less than _) match [
+        $none {count result},
+        $some {migrate database with migrations after (one more than count)}
+      ]
+    }
+  ]
+}.
+
+core {one more than NaturalNumber $count} NaturalNumber {(count plus 1)!}.

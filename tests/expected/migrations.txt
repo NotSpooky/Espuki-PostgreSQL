@@ -1,0 +1,11 @@
+0
+1
+1
+0
+The server refused the operation: relation "nothing" does not exist (code 42P01)
+The migration 2 of the database is `ages`, and the one of the program in its place, `ages`, has another name or other statements. Add a new migration instead of changing one that ran.
+The database has 2 migrations and the program knows 1, so a newer program changed the database.
+id,name,age
+1
+The server refused the operation: busy (code 55P03) Attempts: 3
+The server refused the operation: syntax error at or near "selec" (code 42601) at the character 1 Attempts: 1

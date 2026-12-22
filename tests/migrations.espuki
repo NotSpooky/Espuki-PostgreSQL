@@ -1,0 +1,72 @@
+# Migrations on the test server. The table of the migrations is a temporary one, which the server finds before others with
+# its name, so nothing stays.
+import "../migrations.espuki".
+import "../postgresql.espuki".
+import "../values.espuki".
+import "retry".
+import "server.espuki".
+
+core {people} Migration {
+  migration "people" of [
+    statement "create temporary table people (id bigint primary key, name text not null)",
+    statement "insert into people values ($id, $name)" with [$id 1, $name "Ada"]
+  ]
+}.
+core {ages} Migration {migration "ages" of [statement "alter table people add column age bigint not null default 7"]}.
+core {broken} Migration {
+  migration "broken" of [statement "alter table people add column city text", statement "alter table nothing add column x text"]
+}.
+core {other ages} Migration {migration "ages" of [statement "alter table people add column age integer"]}.
+
+core {first list} (List of Migration) {[people]}.
+core {second list} (List of Migration) {[people, ages]}.
+core {broken list} (List of Migration) {[people, ages, broken]}.
+core {changed list} (List of Migration) {[people, other ages]}.
+
+Struct [$columns U8String] → Found.
+core {columns in (PostgresqlResult of (List of Found)) $result} TerminalText {
+  TerminalText of (result match [$failed {message of _}, $succeeded {(_ map {_ $columns}) separated by ";"}])
+}.
+
+shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+  execute (statement "create temporary table espuki_migrations (number bigint primary key, name text not null, content text not null, applied_at timestamptz not null default now())") on database; shown _; print _.
+  migrate database with (first list); shown _; print _.
+  migrate database with (second list); shown _; print _.
+  migrate database with (second list); shown _; print _.
+  migrate database with (broken list); shown _; print _.
+  migrate database with (changed list); shown _; print _.
+  migrate database with (first list); shown _; print _.
+  read Found rows of (statement "select string_agg(attname, ',' order by attnum) as columns from pg_attribute where attrelid = 'pg_temp.people'::regclass and attnum > 0") from database; columns in _; print _.
+  execute (statement "select 1") on database
+}.
+
+# A request that a server refuses for now, and one that it refuses for ever.
+Struct [$access PostgresqlAccess, $statement Statement] → Request.
+shell {attempt Request $request} (Validated of NaturalNumber or PostgresqlProblem) {
+  with postgresql (request $access) for NaturalNumber run {_ → database. execute (request $statement) on database}; attempted _
+}.
+core {request by PostgresqlAccess $access for Statement $statement} Request {Request [$access access, $statement statement]}.
+core {quick plan} RetryPlan {RetryPlan [$attempts 3, $firstWait 1, $longestWait 2, $totalWait 1000, $seed 1]}.
+core {ending of (Retried of NaturalNumber or PostgresqlProblem) $retried} TerminalText {
+  TerminalText of (retried match [
+    $succeeded {U8String of _},
+    $failed {
+      _ → failure.
+      [message of (failure $problem), U8String of (failure $attempts)] separated by " Attempts: "
+    }
+  ])
+}.
+core {lock problem} Statement {statement "do $$begin raise exception 'busy' using errcode = '55P03'; end$$"}.
+
+shell {main} Nothing {
+  server address; match [
+    $invalid {throw (_ $message)},
+    $valid {
+      _ → address.
+      test access at address → access.
+      with postgresql access for NaturalNumber run {_ → database. use database}; shown _; print _.
+      retry Request (request by access for (lock problem)) giving NaturalNumber or PostgresqlProblem following (quick plan); ending of _; print _.
+      retry Request (request by access for (statement "selec 1")) giving NaturalNumber or PostgresqlProblem following (quick plan); ending of _; print _.
+    }
+  ]
+}.

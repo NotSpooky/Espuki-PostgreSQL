@@ -1,4 +1,5 @@
 select '$no', $1, $2, $1 where $1>$2 <- 30|O'Hara $age
+select $$it's $age$$, $1, $a$ $$ $b$ $age $a$ || $1 <- 30
 7,Ada,active,3;-8,Bo,idle,9
 2 / small / The value of the column does not fit the type of its field.
 0 / active, full_name, score, small / The statement gives the columns id, and the type of the rows needs active, full_name, id, score, small.

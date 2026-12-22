@@ -72,6 +72,24 @@ are values like any other, so a function can add a condition only when it needs 
 The last three give statements for `execute`. The library does not compare the struct types with the tables of the server: a difference
 shows as a problem of the first statement that meets it. Joins, groups and the rest of SQL stay in `statement "..."`.
 
+## Migrations and retries
+
+`import "postgresql:migrations.espuki".` adds `migrate database with migrations`, which applies the changes of a list that the database
+does not have and gives how many it applied:
+
+```text
+core {shop migrations} (List of Migration) {[
+  migration "people" of [statement "create table people (id bigint primary key, name text not null)"],
+  migration "ages" of [statement "alter table people add column age bigint"]
+]}.
+```
+
+Each one runs in a transaction with its record in the table `espuki_migrations`. A lock of the server lets one program migrate at a
+time. A migration that ran and changed later is a problem, and so is a database that a newer program changed.
+
+For the module "retry" of the standard library, `problem is temporary` says whether repeating can help without doing anything twice, and
+`attempted result` gives a result as `attempt _` must.
+
 ## What the compiler checks
 
 - The text of a statement is a constant of the program. Data can only be one of its values, which travel apart from the
@@ -123,5 +141,5 @@ server whose user `postgres` has the password `only-for-tests`, and they only ma
 
 ## Not done yet
 
-Joins and groups in the queries made with functions, migrations, bulk copies, a time limit for each
+Joins and groups in the queries made with functions, migrations outside a transaction, bulk copies, a time limit for each
 statement, and columns of the types `numeric` (as `Decimal`), arrays, dates and enums, which a program reads and writes as text.

@@ -4,8 +4,14 @@ import "types".
 # The text of a statement with a number in the place of each name, and the names in the order of their numbers.
 Struct [$text U8String, $names (List of U8String)] → NumberedText.
 
-# Where the reading of a statement is: in its code, in a text or a name with quotes, or in the name of a value.
-Sum [$code Nothing, $quoted Char, $named (List of Char)] → Place.
+# Where the reading of a statement is: in its code, in a text or a name with quotes, in the name of a value, or in a text
+# between two delimiters such as `$$` or `$body$`, with the last characters of the text.
+Sum [
+  $code Nothing,
+  $quoted Char,
+  $named (List of Char),
+  $delimited (Struct [$delimiter (List of Char), $last (List of Char)])
+] → Place.
 
 # How far the reading of a statement is.
 Struct [$characters (List of Char), $names (List of U8String), $place Place] → StatementReading.
@@ -67,18 +73,40 @@ core {StatementReading $reading after Char $character} StatementReading {
       _ → name.
       (character goes in a name) match [
         $true {reading with [$place (Place [$named (name followed by [character])])]},
-        $false {(reading after the name name) after code character}
+        $false {
+          (character equals "$") match [
+            $true {
+              flattened [(List of Char) of ["$"], name, ["$"]] → delimiter.
+              reading with [
+                $characters ((reading $characters) followed by delimiter),
+                $place (Place [$delimited [$delimiter delimiter, $last []]])
+              ]
+            },
+            $false {(reading after the name name) after code character}
+          ]
+        }
       ]
+    },
+    $delimited {
+      _ → text.
+      text $delimiter → delimiter.
+      (text $last) followed by [character] → longer.
+      ((length of longer) greater than (length of delimiter)) match [$true {longer without first 1}, $false {longer}] → last.
+      (last equals delimiter) match [
+        $true {Place [$code (nothing)]},
+        $false {Place [$delimited [$delimiter delimiter, $last last]]}
+      ] → place.
+      reading with [$characters ((reading $characters) followed by [character]), $place place]
     }
   ]
 }.
 
-# The text of a statement with numbers in the places of the names, such as `$minimumAge`. A `$` between quotes stays
-# as it is.
+# The text of a statement with numbers in the places of the names, such as `$minimumAge`. Everything between quotes, or
+# between delimiters such as `$$`, stays as it is.
 core {numbered text of U8String $text} NumberedText {
   StatementReading [$characters [], $names [], $place (Place [$code (nothing)])] → start.
   ((List of Char) of text) fold from start {(_ $accumulated) after (_ $item)} → almost.
-  (almost $place) match [$code {almost}, $quoted {almost}, $named {almost after the name _}] → reading.
+  (almost $place) match [$code {almost}, $quoted {almost}, $named {almost after the name _}, $delimited {almost}] → reading.
   NumberedText [$text (U8String of (reading $characters)), $names (reading $names)]
 }.
 

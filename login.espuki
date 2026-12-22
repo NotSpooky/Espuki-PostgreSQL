@@ -4,6 +4,7 @@
 #
 # A password goes as its bytes in UTF-8. The standard also changes some characters outside ASCII to a common form,
 # which this module does not do, so a password that needs it is refused by the server.
+import "algorithms" only [{_ starts with _}].
 import "encodings".
 import "hashes".
 import "streams".
@@ -27,17 +28,11 @@ core {first login message with U8String $nonce} U8String {"n=,r=" joined with no
 
 # The value of an attribute, such as `r=...`, of a message of the server.
 core {attribute U8String $name of U8String $message} U8String? {
-  (List of Char) of (name joined with "=") → start.
-  (message split by ",") map {(List of Char) of _} → parts.
-  parts keep {_ → part. ((length of part) at least (length of start)) and ((part from 0 until (least of (length of start) and (length of part))) equals start)} → found.
-  (first of found) match [
+  name joined with "=" → opening.
+  (first of ((message split by ",") keep {_ starts with opening})) match [
     $none {nothing},
-    $some {(U8String?) [$some (U8String of (_ without first (length of start)))]}
+    $some {(U8String?) [$some (U8String of (((List of Char) of _) without first (length of opening)))]}
   ]
-}.
-
-core {least of NaturalNumber $first and NaturalNumber $second} NaturalNumber {
-  (first less than second) match [$true {first}, $false {second}]
 }.
 
 core {refused login because U8String $reason} LoginStep {LoginStep [$refused reason]}.
@@ -47,9 +42,7 @@ core {login proof of U8String $password with U8String $nonce for U8String $chall
   attribute "r" of challenge; match [$none {""}, $some {_}] → bothNonces.
   attribute "s" of challenge; match [$none {""}, $some {_}]; bytes from base64 _; match [$none {(byte list) of []}, $some {_}] → salt.
   attribute "i" of challenge; match [$none {""}, $some {_}]; NaturalNumber from _; match [$none {NaturalNumber of 0}, $some {_}] → iterations.
-  (List of Char) of nonce → own.
-  (List of Char) of bothNonces → both.
-  (((length of both) greater than (length of own)) and ((both from 0 until (least of (length of own) and (length of both))) equals own)) match [
+  (((length of bothNonces) greater than (length of nonce)) and (bothNonces starts with nonce)) match [
     $false {refused login because "The server did not repeat the random text of the program, so its answer may come from another login."},
     $true {
       ((length of salt) equals 0) match [
