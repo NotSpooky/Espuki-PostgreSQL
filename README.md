@@ -155,5 +155,10 @@ server whose user `postgres` has the password `only-for-tests`, and they only ma
 
 ## Not done yet
 
-Joins and groups in the queries made with functions, migrations outside a transaction, `copy ... to stdout`, the binding of a login to its
-certificate, and types for arrays, dates and enums, which a program reads and writes as text.
+- Joins and groups in the queries made with functions.
+- A comparison of the struct types of a program with the tables of the server.
+- A limit for the time that work waits for a free connection of a pool.
+- Migrations outside a transaction.
+- `copy ... to stdout`. `read query from database in parts of N each {...}` reads large results.
+- The binding of a login to the certificate of the server.
+- Types for arrays, dates and enums, which a program reads and writes as text.
