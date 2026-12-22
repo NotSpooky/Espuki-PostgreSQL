@@ -1,0 +1,83 @@
+# Statements against a test server, whose IP address is the first program argument. It only uses temporary tables.
+import "../postgresql.espuki".
+import "../values.espuki".
+
+Struct [$id Integer, $fullName U8String, $score Float64?, $active Boolean] → Player.
+
+core {line of U8String $text} TerminalText {TerminalText of text}.
+
+core {address in (List of U8String) $arguments} (Validated of U8String) {
+  (first of arguments) match [
+    $none {(Validated of U8String) [$invalid (ValidationError [$message "Give the IP address of the test server."])]},
+    $some {(Validated of U8String) [$valid _]}
+  ]
+}.
+
+input {server address} (Validated of U8String) {program arguments; address in _}.
+
+core {test access at U8String $address} PostgresqlAccess {
+  (access to "postgres" as "postgres" at address) with [$password ((U8String?) [$some "only-for-tests"]), $limit 2000]
+}.
+
+core {shown (PostgresqlResult of (List of Player)) $result} TerminalText {
+  line of (result match [
+    $failed {message of _},
+    $succeeded {
+      _ map {
+        _ → player.
+        (player $score) match [$none {"no score"}, $some {U8String of _}] → score.
+        [U8String of (player $id), player $fullName, score, (player $active) match [$true {"active"}, $false {"idle"}]] separated by ", "
+      }; separated by "\n"
+    }
+  ])
+}.
+
+core {shown (PostgresqlResult of NaturalNumber) $result} TerminalText {
+  line of (result match [
+    $succeeded {(U8String of _) joined with " rows"},
+    $failed {
+      _ → problem.
+      problem match [
+        $refused {
+          _ → refused.
+          [
+            message of problem, " | ", refused $severity, " | ", (refused $detail) match [$none {"no detail"}, $some {_}],
+            " | ", (refused $table) match [$none {"no table"}, $some {_}],
+            " | ", (refused $constraint) match [$none {"no constraint"}, $some {_}]
+          ] separated by ""
+        },
+        $system {message of problem},
+        $login {message of problem},
+        $protocol {message of problem},
+        $row {message of problem},
+        $late {message of problem}
+      ]
+    }
+  ])
+}.
+
+core {done} (PostgresqlResult of NaturalNumber) {(PostgresqlResult of NaturalNumber) [$succeeded 0]}.
+
+shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+  execute (statement "create temporary table players (id bigint primary key, full_name text not null, score float8, active boolean not null)") on database; shown _; print _.
+  execute (statement "insert into players values ($id, $name, $score, $active)" with [$id 1, $name "Ada O'Hara; drop table players", $score ((Float64?) [$some 1.5]), $active (true)]) on database; shown _; print _.
+  execute (statement "insert into players values ($id, $name, null, false), ($id + 1, 'ñandú 🚀', 2, true)" with [$id 2, $name ""]) on database; shown _; print _.
+  read Player rows of (statement "select id, full_name, score, active from players where id >= $lowest order by id" with [$lowest 1]) from database; shown _; print _.
+  execute (statement "insert into players values (1, 'again', null, true)") on database; shown _; print _.
+  execute (statement "selec 1") on database; shown _; print _.
+  read Player rows of (statement "select id, full_name, score, null as active from players") from database; shown _; print _.
+  execute (statement "select pg_sleep(3)") on database; shown _; print _.
+  execute (statement "update players set score = 0 where active") on database; shown _; print _.
+  execute (statement "copy players from stdin") on database; shown _; print _.
+  done
+}.
+
+shell {main} Nothing {
+  server address; match [
+    $invalid {throw (_ $message)},
+    $valid {
+      _ → address.
+      with postgresql (test access at address) for NaturalNumber run {_ → database. use database}; shown _; print _.
+    }
+  ]
+}.

@@ -1,0 +1,297 @@
+# Values of the program as text for the server, and the rows of the server as structs of the program. Core code.
+import "types".
+
+# A statement of SQL with `$1`, `$2` and so on in the places of its values, and the values in that order.
+Struct [$text U8String, $values (List of (U8String?))] → Statement.
+
+# The text of a statement with a number in the place of each name, and the names in the order of their numbers.
+Struct [$text U8String, $names (List of U8String)] → NumberedText.
+
+# Where the reading of a statement is: in its code, in a text or a name with quotes, or in the name of a value.
+Sum [$code Nothing, $quoted Char, $named (List of Char)] → Place.
+
+# How far the reading of a statement is.
+Struct [$characters (List of Char), $names (List of U8String), $place Place] → StatementReading.
+
+core {Char $character is from Char $first to Char $last} Boolean {(character at least first) and (character at most last)}.
+
+core {Char $character goes in a name} Boolean {
+  ((character is from "a" to "z") or (character is from "A" to "Z")) or (character is from "0" to "9")
+}.
+
+# A reading after a character of the code of a statement.
+core {StatementReading $reading after code Char $character} StatementReading {
+  (character equals "$") match [
+    $true {reading with [$place (Place [$named []])]},
+    $false {
+      ((character equals "'") or (character equals "\"")) match [
+        $true {Place [$quoted character]},
+        $false {Place [$code (nothing)]}
+      ] → place.
+      reading with [$characters ((reading $characters) followed by [character]), $place place]
+    }
+  ]
+}.
+
+# The place of a text in a list, if it is there.
+core {place of U8String $sought in (List of U8String) $texts} NaturalNumber? {
+  (texts numbered) keep {(_ $item) equals sought}; first of _; match [$none {nothing}, $some {(NaturalNumber?) [$some (_ $index)]}]
+}.
+
+# A reading after the name of a value ends. A `$` without a name stays as it is.
+core {StatementReading $reading after the name (List of Char) $name} StatementReading {
+  U8String of name → text.
+  (place of text in (reading $names)) match [
+    $some {_ → known. reading with [$characters (flattened [reading $characters, ["$"], (List of Char) of (U8String of (known plus 1)!)])]},
+    $none {
+      ((length of name) equals 0) match [
+        $true {reading with [$characters ((reading $characters) followed by ["$"])]},
+        $false {
+          (reading $names) followed by [text] → names.
+          reading with [
+            $characters (flattened [reading $characters, ["$"], (List of Char) of (U8String of (length of names))]),
+            $names names
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+core {StatementReading $reading after Char $character} StatementReading {
+  (reading $place) match [
+    $code {reading after code character},
+    $quoted {
+      _ → quote.
+      (character equals quote) match [$true {Place [$code (nothing)]}, $false {reading $place}] → place.
+      reading with [$characters ((reading $characters) followed by [character]), $place place]
+    },
+    $named {
+      _ → name.
+      (character goes in a name) match [
+        $true {reading with [$place (Place [$named (name followed by [character])])]},
+        $false {(reading after the name name) after code character}
+      ]
+    }
+  ]
+}.
+
+# The text of a statement with numbers in the places of the names, such as `$minimumAge`. A `$` between quotes stays
+# as it is.
+core {numbered text of U8String $text} NumberedText {
+  StatementReading [$characters [], $names [], $place (Place [$code (nothing)])] → start.
+  ((List of Char) of text) fold from start {(_ $accumulated) after (_ $item)} → almost.
+  (almost $place) match [$code {almost}, $quoted {almost}, $named {almost after the name _}] → reading.
+  NumberedText [$text (U8String of (reading $characters)), $names (reading $names)]
+}.
+
+# The type of a statement, which proves that its text is known when the program is compiled, so data can never be
+# a part of it, and that each name in it has a value and each value has a name.
+core {statement type of U8String $text with Type $valuesType} Type {
+  (numbered text of text) $names → names.
+  (List of U8String) of ((fields of valuesType)! map {U8String of (_ $name)}) → given.
+  assert (not (names any {_ → name. not (given contains name)})) because "Each name after a `$` in a statement has a value.".
+  assert (not (given any {_ → name. not (names contains name)})) because "Each value of a statement has its name after a `$` in it.".
+  Statement
+}.
+
+# A statement whose text is a constant of the program, with a value for each name after a `$`:
+#
+#   statement "select name from people where age >= $minimumAge" with [$minimumAge 30]
+core {statement U8String $text with (Type $valuesType) $values} (statement type of text with valuesType) {
+  numbered text of text → numbered.
+  (Map [$key U8String, $value U8String?]) of (
+    (fields of valuesType)! map {
+      _ $name → name.
+      (Struct [$key U8String, $value U8String?]) [$key (U8String of name), $value (sent (values name))]
+    }
+  ) → given.
+  Statement [$text (numbered $text), $values ((numbered $names) map {(given at _)!})]
+}.
+
+# A statement without values.
+core {statement U8String $text} (statement type of text with (Struct [])) {Statement [$text ((numbered text of text) $text), $values []]}.
+
+# How a type goes in a column: as a value of another type that can be missing, as a whole number with limits, or as
+# text that the type reads. The others cannot.
+Sum [$optional Type, $bounded Nothing, $plain Nothing, $unsupported Nothing] → ColumnKind.
+
+core {unsupported column} ColumnKind {ColumnKind [$unsupported (nothing)]}.
+
+core {column kind of Type $valueType} ColumnKind {
+  (structure of valueType) match [
+    $optional {ColumnKind [$optional _]},
+    $bounded {ColumnKind [$bounded (nothing)]},
+    $other {
+      ([U8String, Integer, NaturalNumber, LargeInteger, Float64] contains valueType) match [
+        $true {ColumnKind [$plain (nothing)]},
+        $false {unsupported column}
+      ]
+    },
+    $list {unsupported column},
+    $map {unsupported column},
+    $block {unsupported column},
+    $promise {unsupported column},
+    $deferred {unsupported column},
+    $queue {unsupported column},
+    $struct {unsupported column},
+    $sum {(valueType equals Boolean) match [$true {ColumnKind [$plain (nothing)]}, $false {unsupported column}]}
+  ]
+}.
+
+# A value as the text that the server reads, or nothing for a null.
+core {sent (Type $valueType) $value} U8String? {
+  assert (not ((column kind of valueType) equals (unsupported column))) because "A value of a statement is a text, a Boolean, a number or an optional one of them.".
+  (column kind of valueType) match [
+    $unsupported {nothing},
+    $optional {value match [$none {nothing}, $some {sent _}]},
+    $plain {
+      (valueType equals Boolean) match [
+        $true {value match [$true {(U8String?) [$some "true"]}, $false {(U8String?) [$some "false"]}]},
+        $false {(U8String?) [$some (U8String of value)]}
+      ]
+    },
+    $bounded {(U8String?) [$some (U8String of value)]}
+  ]
+}.
+
+# What the text of a column holds for a type: a value, or a text that is not one of the type.
+core {Cell of Type $valueType} Type {Sum [$fits valueType, $unfit Nothing]}.
+
+# A value that may be missing as a cell.
+core {(Type $valueType)? $value as a cell} (Cell of valueType) {
+  value match [$none {(Cell of valueType) [$unfit (nothing)]}, $some {(Cell of valueType) [$fits _]}]
+}.
+
+# The value in a cell that has one. The position 0 of an empty list fails its assertion.
+core {value in (Cell of (Type $valueType)) $cell} (valueType) {
+  (cell match [$fits {(List of valueType) of [_]}, $unfit {(List of valueType) of []}]) at 0
+}.
+
+# The value of a type that the server wrote as text. A null only fits an optional type.
+core {cell of Type $valueType from U8String? $written} (Cell of valueType) {
+  assert (not ((column kind of valueType) equals (unsupported column))) because "A field of a row is a text, a Boolean, a number or an optional one of them.".
+  (column kind of valueType) match [
+    $unsupported {(Cell of valueType) [$unfit (nothing)]},
+    $optional {
+      _ → innerType.
+      written match [
+        $none {(Cell of valueType) [$fits (nothing)]},
+        $some {
+          (cell of innerType from written) match [
+            $unfit {(Cell of valueType) [$unfit (nothing)]},
+            $fits {(Cell of valueType) [$fits ((valueType) [$some _])]}
+          ]
+        }
+      ]
+    },
+    $bounded {
+      written match [
+        $none {(Cell of valueType) [$unfit (nothing)]},
+        $some {
+          (LargeInteger from _) match [
+            $none {(Cell of valueType) [$unfit (nothing)]},
+            $some {
+              ((valueType) of _) match [
+                $value {(Cell of valueType) [$fits _]},
+                $overflow {(Cell of valueType) [$unfit (nothing)]},
+                $underflow {(Cell of valueType) [$unfit (nothing)]}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    $plain {
+      written match [
+        $none {(Cell of valueType) [$unfit (nothing)]},
+        $some {
+          _ → text.
+          (valueType equals U8String) match [
+            $true {(Cell of valueType) [$fits text]},
+            $false {
+              (valueType equals Boolean) match [
+                $true {
+                  (text equals "t") match [
+                    $true {(Cell of valueType) [$fits (true)]},
+                    $false {(text equals "f") match [$true {(Cell of valueType) [$fits (false)]}, $false {(Cell of valueType) [$unfit (nothing)]}]}
+                  ]
+                },
+                $false {(valueType from text) as a cell}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# The name of the column for a field: `created_at` for `$createdAt`.
+core {column name for Symbol $field} U8String {
+  ((List of Char) of (U8String of field)) map {
+    _ → character.
+    (character is from "A" to "Z") match [
+      $true {(List of Char) of ["_", (Char of ((NaturalNumber of character) plus 32)!)!]},
+      $false {(List of Char) of [character]}
+    ]
+  }; flattened _; U8String of _
+}.
+
+# Why a row does not fit the type that the program expects. Rows count from 1, and 0 stands for the whole statement.
+Struct [$row NaturalNumber, $column U8String, $reason U8String] → RowProblem.
+
+# The rows of a statement, or why they do not fit.
+core {Rows of Type $rowType} Type {Sum [$unfit RowProblem, $fitting (List of rowType)]}.
+
+# The names of the columns whose values do not fit the fields of a type. The values have the order of the fields.
+core {columns that do not fit Type $rowType in (List of (U8String?)) $values} (List of U8String) {
+  (((fields of rowType)! numbered) map {
+    _ → position.
+    position $item → member.
+    (cell of (member $type) from (values at (position $index))) match [
+      $fits {(List of U8String) of []},
+      $unfit {(List of U8String) of [column name for (member $name)]}
+    ]
+  }); flattened _
+}.
+
+# A row as a struct. The values have the order of the fields.
+core {row of Type $rowType from (List of (U8String?)) $values} (rowType) {
+  (rowType) (((fields of rowType)! numbered) map {
+    _ → position.
+    position $item → member.
+    (member $name) (value in (cell of (member $type) from (values at (position $index))))
+  })
+}.
+
+# The rows of a statement as structs. The statement must give one column for each field, in any order.
+core {rows of Type $rowType from (List of U8String) $columns with (List of (List of (U8String?))) $rows} (Rows of rowType) {
+  (fields of rowType)! map {column name for (_ $name)} → wanted.
+  (wanted keep {_ → name. not (columns contains name)}) followed by (columns keep {_ → name. not (wanted contains name)}) → different.
+  (((length of wanted) equals (length of columns)) and ((length of different) equals 0)) match [
+    $false {
+      (Rows of rowType) [$unfit (RowProblem [
+        $row 0,
+        $column (different separated by ", "),
+        $reason ([
+          "The statement gives the columns ", columns separated by ", ", ", and the type of the rows needs ", wanted separated by ", ", "."
+        ] separated by "")
+      ])]
+    },
+    $true {
+      wanted map {(place of _ in columns)!} → places.
+      rows map {_ → values. places map {values at _}} → ordered.
+      ordered numbered; map {
+        _ → position.
+        (columns that do not fit rowType in (position $item)) map {
+          RowProblem [$row ((position $index) plus 1)!, $column _, $reason "The value of the column does not fit the type of its field."]
+        }
+      }; flattened _ → problems.
+      (first of problems) match [
+        $none {(Rows of rowType) [$fitting (ordered map {row of rowType from _})]},
+        $some {(Rows of rowType) [$unfit _]}
+      ]
+    }
+  ]
+}.

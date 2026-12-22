@@ -1,0 +1,95 @@
+# The login with a password by SCRAM-SHA-256 (RFC 5802 and RFC 7677): both sides prove that they know the
+# password, and nobody who reads the messages gets it. Core code: the random text of the program comes as an
+# argument.
+#
+# A password goes as its bytes in UTF-8. The standard also changes some characters outside ASCII to a common form,
+# which this module does not do, so a password that needs it is refused by the server.
+import "encodings".
+import "hashes".
+import "streams".
+
+# The fewest iterations that RFC 7677 allows. With fewer, somebody who pretends to be the server could guess the
+# password from the proof in less time.
+core {fewest iterations} NaturalNumber {4096}.
+
+# The most iterations that the program computes, so that a server cannot keep it busy for long.
+core {most iterations} NaturalNumber {1_000_000}.
+
+# What the program sends to prove that it knows the password, and the proof that the server must answer.
+Struct [$message U8String, $expected (byte list)] → LoginProof.
+
+# Why the login cannot go on, or its proof.
+Sum [$refused U8String, $ready LoginProof] → LoginStep.
+
+# The first message of the login, without its start `n,,`, which says that the program binds no channel. The name
+# of the user goes in the first message of the connection, so this one leaves it empty, as `libpq` does.
+core {first login message with U8String $nonce} U8String {"n=,r=" joined with nonce}.
+
+# The value of an attribute, such as `r=...`, of a message of the server.
+core {attribute U8String $name of U8String $message} U8String? {
+  (List of Char) of (name joined with "=") → start.
+  (message split by ",") map {(List of Char) of _} → parts.
+  parts keep {_ → part. ((length of part) at least (length of start)) and ((part from 0 until (least of (length of start) and (length of part))) equals start)} → found.
+  (first of found) match [
+    $none {nothing},
+    $some {(U8String?) [$some (U8String of (_ without first (length of start)))]}
+  ]
+}.
+
+core {least of NaturalNumber $first and NaturalNumber $second} NaturalNumber {
+  (first less than second) match [$true {first}, $false {second}]
+}.
+
+core {refused login because U8String $reason} LoginStep {LoginStep [$refused reason]}.
+
+# The proof for the first answer of the server, which has the random text of both, the salt and the iterations.
+core {login proof of U8String $password with U8String $nonce for U8String $challenge} LoginStep {
+  attribute "r" of challenge; match [$none {""}, $some {_}] → bothNonces.
+  attribute "s" of challenge; match [$none {""}, $some {_}]; bytes from base64 _; match [$none {(byte list) of []}, $some {_}] → salt.
+  attribute "i" of challenge; match [$none {""}, $some {_}]; NaturalNumber from _; match [$none {NaturalNumber of 0}, $some {_}] → iterations.
+  (List of Char) of nonce → own.
+  (List of Char) of bothNonces → both.
+  (((length of both) greater than (length of own)) and ((both from 0 until (least of (length of own) and (length of both))) equals own)) match [
+    $false {refused login because "The server did not repeat the random text of the program, so its answer may come from another login."},
+    $true {
+      ((length of salt) equals 0) match [
+        $true {refused login because "The server sent no salt for the password."},
+        $false {
+          ((iterations at least (fewest iterations)) and (iterations at most (most iterations))) match [
+            $false {
+              refused login because (
+                [
+                  "The server asks for ", U8String of iterations, " iterations for the password, and the program accepts from ",
+                  U8String of (fewest iterations), " to ", U8String of (most iterations), "."
+                ] separated by ""
+              )
+            },
+            $true {
+              ["c=biws,r=", bothNonces] separated by "" → unproved.
+              utf8 bytes of ([first login message with nonce, challenge, unproved] separated by ",") → conversation.
+              message key of (key from (utf8 bytes of password) salted with salt after iterations iterations) → secret.
+              message code of (utf8 bytes of "Client Key") with key secret → clientKey.
+              message code of conversation with key (message key of (sha256 of clientKey)) → signature.
+              (clientKey paired with signature) map {(_ $first) bitwise xor (_ $second)} → proof.
+              message key of (message code of (utf8 bytes of "Server Key") with key secret) → serverKey.
+              LoginStep [
+                $ready (LoginProof [
+                  $message ([unproved, base64 text of proof] separated by ",p="),
+                  $expected (message code of conversation with key serverKey)
+                ])
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# Whether the last answer of the server proves that it knows the password.
+core {U8String $answer proves (byte list) $expected} Boolean {
+  attribute "v" of answer; match [$none {""}, $some {_}]; bytes from base64 _; match [
+    $none {false},
+    $some {code _ matches expected}
+  ]
+}.

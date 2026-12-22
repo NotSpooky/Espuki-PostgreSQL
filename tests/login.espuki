@@ -1,0 +1,17 @@
+# The example of RFC 7677, section 3, which has the user name in its first message, so the test uses a login without it
+# and compares the proof with the one that OpenSSL gives (`tests/run.sh`).
+import "../login.espuki".
+import "encodings".
+
+core {shown LoginStep $step} TerminalText {
+  TerminalText of (step match [
+    $refused {_},
+    $ready {_ → proof. [proof $message, hexadecimal text of (proof $expected)] separated by "\n"}
+  ])
+}.
+
+shell {main} Nothing {
+  print (shown (login proof of "pencil" with "rOprNGfwEbeRWgbNEkqO" for "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096")).
+  print (shown (login proof of "pencil" with "abc" for "r=abd,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096")).
+  print (shown (login proof of "pencil" with "abc" for "r=abcd,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=1")).
+}.

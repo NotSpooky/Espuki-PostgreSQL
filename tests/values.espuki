@@ -1,0 +1,21 @@
+import "../values.espuki".
+Struct [$id Integer, $fullName U8String, $score Float64?, $active Boolean, $small (Bounded [$minimum 0, $maximum 9])] → Player.
+core {line of U8String $text} TerminalText {TerminalText of text}.
+core {shown Statement $statement} TerminalText {
+  TerminalText of ([statement $text, (statement $values) map {_ match [$none {"null"}, $some {_}]}; separated by "|"] separated by " <- ")
+}.
+core {shown (Rows of Player) $rows} TerminalText {
+  TerminalText of (rows match [
+    $unfit {_ → problem. [U8String of (problem $row), problem $column, problem $reason] separated by " / "},
+    $fitting {_ map {_ → player. [U8String of (player $id), player $fullName, (player $active) match [$true {"active"}, $false {"idle"}], U8String of (player $small)] separated by ","}; separated by ";"}
+  ])
+}.
+core {some U8String $text} U8String? {(U8String?) [$some text]}.
+core {no text} U8String? {nothing}.
+shell {main} Nothing {
+  print (shown (statement "select '$no', $age, $name, $age where $age>$name" with [$age 30, $name "O'Hara $age"])).
+  ["full_name", "id", "score", "active", "small"] → columns.
+  print (shown (rows of Player from columns with [[some "Ada", some "7", no text, some "t", some "3"], [some "Bo", some "-8", some "1.5", some "f", some "9"]])).
+  print (shown (rows of Player from columns with [[some "Ada", some "7", no text, some "t", some "3"], [some "Bo", some "-8", some "1.5", some "f", some "10"]])).
+  print (shown (rows of Player from ["id"] with [])).
+}.

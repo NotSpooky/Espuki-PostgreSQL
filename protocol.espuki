@@ -1,0 +1,199 @@
+# The messages of the PostgreSQL protocol, version 3, as bytes: core code that writes the ones of the
+# program and reads the ones of the server (chapter "Frontend/Backend Protocol" of the PostgreSQL manual).
+import "streams".
+
+# A message of the server: the character that says its kind, and its content.
+Struct [$kind Char, $content (byte list)] → ServerMessage.
+
+# What some bytes of the server held: the complete messages, and the bytes after them, which wait for more. Or
+# why they are not messages.
+Sum [$broken U8String, $read (Struct [$messages (List of ServerMessage), $rest (byte list)])] → Reading.
+
+# The bytes of a whole number that takes 2 bytes, the highest first.
+core {two bytes of (Bounded [$minimum 0, $maximum 65_535]) $number} (byte list) {
+  [number divided by 256, remainder of number divided by 256]
+}.
+
+# The bytes of a whole number that takes 4 bytes, the highest first.
+core {four bytes of NaturalNumber $number} (byte list) {
+  ((Bounded [$minimum 0, $maximum 4_294_967_295]) of number)! → word.
+  [
+    word divided by 16_777_216,
+    remainder of (word divided by 65_536) divided by 256,
+    remainder of (word divided by 256) divided by 256,
+    remainder of word divided by 256
+  ]
+}.
+
+# The number that 2 bytes hold from a position on.
+core {two byte number in (byte list) $bytes at NaturalNumber $position} NaturalNumber {
+  NaturalNumber of (((bytes at position) times 256) plus (bytes at (position plus 1)!))
+}.
+
+# The number that 4 bytes hold from a position on.
+core {four byte number in (byte list) $bytes at NaturalNumber $position} NaturalNumber {
+  two byte number in bytes at position → high.
+  two byte number in bytes at (position plus 2)! → low.
+  ((high times 65_536)! plus low)!
+}.
+
+# A text as the protocol writes it: its bytes in UTF-8 and a 0. The values of a statement do not go this way, so
+# data can have the character 0, which the server refuses.
+core {ended text U8String $text} (byte list) {
+  utf8 bytes of text → bytes.
+  assert (not (bytes contains 0)) because "A text for PostgreSQL has no character with the code 0.".
+  bytes followed by [0]
+}.
+
+# A message of the program: its kind, the count of its bytes, and its content.
+core {message (byte) $kind with (byte list) $content} (byte list) {
+  flattened [[kind], four bytes of ((length of content) plus 4)!, content]
+}.
+
+# The first message of a connection, with the version 3.0 of the protocol and the settings of the session.
+core {start message with (List of (Struct [$name U8String, $value U8String])) $settings} (byte list) {
+  settings map {_ → setting. (ended text (setting $name)) followed by (ended text (setting $value))}; flattened _ → encoded.
+  flattened [[0, 3, 0, 0], encoded, [0]] → content.
+  (four bytes of ((length of content) plus 4)!) followed by content
+}.
+
+# The messages that run one statement with its values as text: read it (Parse), give it its values (Bind),
+# describe its columns (Describe), run it (Execute), and end (Sync). The server decides the type of each value
+# from the statement. A value that is nothing is a null.
+core {statement messages U8String $text with (List of (U8String?)) $values} (byte list) {
+  values map {
+    _ match [
+      $none {(byte list) of [255, 255, 255, 255]},
+      $some {utf8 bytes of _ → bytes. (four bytes of (length of bytes)) followed by bytes}
+    ]
+  }; flattened _ → encoded.
+  ((Bounded [$minimum 0, $maximum 65_535]) of (length of values))! → count.
+  flattened [
+    message 80 with (flattened [[0], ended text text, [0, 0]]),
+    message 66 with (flattened [[0, 0, 0, 0], two bytes of count, encoded, [0, 0]]),
+    message 68 with [80, 0],
+    message 69 with [0, 0, 0, 0, 0],
+    message 83 with []
+  ]
+}.
+
+# The message that ends a connection.
+core {end message} (byte list) {message 88 with []}.
+
+# The complete messages that some bytes hold from a position on, after others that came before.
+core {messages in (byte list) $bytes from NaturalNumber $position after (List of ServerMessage) $before} Reading {
+  ((length of bytes) minus position)! → left.
+  (left less than 5) match [
+    $true {Reading [$read [$messages before, $rest (bytes without first position)]]},
+    $false {
+      four byte number in bytes at (position plus 1)! → size.
+      ((size less than 4) or (size greater than 1_073_741_824)) match [
+        $true {Reading [$broken "The server sent a message with an impossible length."]},
+        $false {
+          (left less than (size plus 1)!) match [
+            $true {Reading [$read [$messages before, $rest (bytes without first position)]]},
+            $false {
+              ((position plus size)! plus 1)! → end.
+              ServerMessage [
+                $kind (Char of (NaturalNumber of (bytes at position)))!,
+                $content (bytes from (position plus 5)! until end)
+              ] → next.
+              messages in bytes from end after (before followed by [next])
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# The position of the 0 that ends a text, from a position on.
+core {end of text in (byte list) $bytes from NaturalNumber $position} NaturalNumber? {
+  (position less than (length of bytes)) match [
+    $false {nothing},
+    $true {
+      ((bytes at position) equals 0) match [
+        $true {(NaturalNumber?) [$some position]},
+        $false {end of text in bytes from (position plus 1)!}
+      ]
+    }
+  ]
+}.
+
+# The names of the columns that a message "RowDescription" has, or nothing when it is broken. Each name goes
+# before 18 bytes that say more about its column.
+core {column names in (byte list) $content} (List of U8String)? {
+  ((length of content) less than 2) match [
+    $true {nothing},
+    $false {NaturalNumber of (two byte number in content at 0) → count. count column names in content from 2 after []}
+  ]
+}.
+
+# The next column names of a message "RowDescription", after others.
+core {
+  NaturalNumber $count column names in (byte list) $content from NaturalNumber $position after (List of U8String) $before
+} (List of U8String)? {
+  (count equals 0) match [
+    $true {((List of U8String)?) [$some before]},
+    $false {
+      (end of text in content from position) match [
+        $none {nothing},
+        $some {
+          _ → end.
+          (text from (content from position until end)) match [
+            $none {nothing},
+            $some {
+              _ → name.
+              (count minus 1)! column names in content from (end plus 19)! after (before followed by [name])
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# The values of a row as text, in the order of the columns, with nothing for a null, or nothing at all when the
+# message "DataRow" is broken.
+core {row values in (byte list) $content} (List of (U8String?))? {
+  ((length of content) less than 2) match [
+    $true {nothing},
+    $false {(two byte number in content at 0) row values in content from 2 after []}
+  ]
+}.
+
+# The next values of a row, after others.
+core {
+  NaturalNumber $count row values in (byte list) $content from NaturalNumber $position after (List of (U8String?)) $before
+} (List of (U8String?))? {
+  (count equals 0) match [
+    $true {((List of (U8String?))?) [$some before]},
+    $false {
+      (position plus 4)! → start.
+      (start greater than (length of content)) match [
+        $true {nothing},
+        $false {
+          four byte number in content at position → size.
+          (size equals 4_294_967_295) match [
+            $true {(count minus 1)! row values in content from start after (before followed by [(U8String?) [$none (nothing)]])},
+            $false {
+              (start plus size)! → end.
+              (end greater than (length of content)) match [
+                $true {nothing},
+                $false {
+                  (text from (content from start until end)) match [
+                    $none {nothing},
+                    $some {
+                      _ → value.
+                      (count minus 1)! row values in content from end after (before followed by [(U8String?) [$some value]])
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
