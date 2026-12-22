@@ -1,7 +1,6 @@
 # PostgreSQL databases for Espuki programs, on the basic operations for connections: the whole protocol is Espuki
 # code. README.md shows how to use it. This file has everything that programs use.
 import "exchange.espuki".
-import "protocol.espuki" only [{end message}].
 import "streams".
 import "types".
 import "values.espuki".
@@ -47,20 +46,29 @@ core {PostgresqlResult of Type $valueType} Type {Sum [$failed PostgresqlProblem,
 core {statement milliseconds} Type {Bounded [$minimum 1, $maximum 2_147_483_647]}.
 
 # What a program needs to connect: the IP address and the port of the server, the database, the user, the password if the
-# server asks for one, and the milliseconds that a statement can take. `access to _ as _ at _` makes it.
+# server asks for one, the milliseconds that a statement can take, and the ones that connecting and the login can
+# take each. `access to _ as _ at _` makes it.
 Struct [
   $address U8String,
   $port (port number),
   $database U8String,
   $user U8String,
   $password U8String?,
-  $limit (statement milliseconds)
+  $limit (statement milliseconds),
+  $connectLimit (statement milliseconds)
 ] → PostgresqlAccess.
 
-# The access to a database as a user at an IP address, with the port 5432, no password and 3 minutes for each statement.
+# The access to a database as a user at an IP address, with the port 5432, no password, 3 minutes for each statement
+# and 10 seconds to connect and to log in.
 core {access to U8String $database as U8String $user at U8String $address} PostgresqlAccess {
   PostgresqlAccess [
-    $address address, $port 5432, $database database, $user user, $password (nothing), $limit 180_000
+    $address address,
+    $port 5432,
+    $database database,
+    $user user,
+    $password (nothing),
+    $limit 180_000,
+    $connectLimit 10_000
   ]
 }.
 
@@ -97,23 +105,61 @@ shell {
   with postgresql PostgresqlAccess $access for Type $resultType run
   (ShellBlock [$input PostgresqlConnection, $result (PostgresqlResult of resultType)]) $work
 } (PostgresqlResult of resultType) {
-  (access $password) match [$none {}, $some {_ → password. hide password in error messages}].
-  connect to (access $address) at (access $port); match [
+  stream logged in with access; match [
     $failed {_ fails resultType},
     $succeeded {
       _ → stream.
-      try {
-        log in on stream with access; match [
-          $failed {_ fails resultType},
-          $succeeded {work of (connection on stream limited to (access $limit))}
-        ]
-      } finally {
-        # The server ends the session when the stream closes, so a refusal of this last message changes nothing.
-        write (end message) to stream; match [$failed {nothing}, $succeeded {nothing}].
-        leave stream
-      }
+      try {work of (connection on stream limited to (access $limit))} finally {end session on stream}
     }
   ]
+}.
+
+# Connections that a program uses again and again. It ends with the block that receives it, and async blocks can share it.
+Scoped of (Struct [$access PostgresqlAccess, $places (Queue of PooledPlace)]) → PostgresqlPool.
+
+# Runs code with a pool of at most `size` connections and closes them at the end. A connection starts when the code
+# first needs it. The end waits for the code that still uses a connection.
+shell {
+  with postgresql pool of (Bounded [$minimum 1, $maximum 1000]) $size connections to PostgresqlAccess $access for Type $resultType run
+  (ShellBlock [$input PostgresqlPool, $result resultType]) $work
+} resultType {
+  queue PooledPlace → pooled.
+  places in a pool of size → count.
+  put count empty places in pooled.
+  try {work of (pool of pooled to access)} finally {close count places of pooled}
+}.
+
+# Lends a connection of a pool to some code, and waits for one while the others are in use. The next code that gets the
+# connection finds a clean session: no transaction, no temporary tables and the first settings. A connection that failed, or
+# whose code threw or was cancelled, closes and does not come back.
+shell {
+  on PostgresqlPool $pool for Type $resultType run
+  (ShellBlock [$input PostgresqlConnection, $result (PostgresqlResult of resultType)]) $work
+} (PostgresqlResult of resultType) {
+  pool $places → places.
+  pool $access → access.
+  take from places → place.
+  # The queue closes when the connection went back to the pool.
+  queue Nothing → returned.
+  try {
+    stream in place or logged in with access; match [
+      $failed {_ fails resultType},
+      $succeeded {
+        _ → stream.
+        try {
+          work of (connection on stream limited to (access $limit)) → result.
+          answer of (connection on stream limited to (access $limit)) to (statement "discard all"); match [
+            $failed {nothing},
+            $succeeded {
+              put (place with stream) in places.
+              close returned
+            }
+          ].
+          result
+        } finally {(returned is closed) match [$true {nothing}, $false {end session on stream}]}
+      }
+    ]
+  } finally {(returned is closed) match [$true {nothing}, $false {put (empty place) in places}]}
 }.
 
 # Runs a statement and gives its rows as structs. The statement gives one column for each field of the type, with the name

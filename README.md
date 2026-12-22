@@ -33,9 +33,14 @@ when the block throws or something cancels it. `access to "shop" as "app" at "10
 | `read T rows of statement from database` | the rows, each one as a struct `T` |
 | `execute statement on database` | how many rows changed |
 | `transaction on database for T run {_ → work. ...}` | what the block gives, after `commit` |
+| `with postgresql pool of 10 connections to access for T run {_ → pool. ...}` | what the block gives, after every connection closed |
+| `on pool for T run {_ → database. ...}` | what the block gives, with a connection that nobody else uses meanwhile |
 | `message of problem` | a problem in one line |
 
 Each operation gives `$succeeded` with its value or `$failed` with a `PostgresqlProblem`, so a program handles both.
+
+Async blocks can share a pool. A block waits when the others use every connection. The next block finds a clean session, without
+an open transaction, temporary tables or changed settings. A connection that failed never comes back.
 
 ## What the compiler checks
 
@@ -82,5 +87,5 @@ server whose user `postgres` has the password `only-for-tests`, and they only ma
 
 ## Not done yet
 
-Encryption, host names, queries made with functions, a pool of connections, migrations, bulk copies, a time limit for each
+Encryption, host names, queries made with functions, migrations, bulk copies, a time limit for each
 statement, and columns of the types `numeric` (as `Decimal`), arrays, dates and enums, which a program reads and writes as text.

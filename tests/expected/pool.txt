@@ -1,0 +1,8 @@
+connections used: 3
+0
+0
+0
+1
+The server refused the operation: terminating connection due to administrator command (code 57P01)
+exception: The program stopped.
+connections used: 3

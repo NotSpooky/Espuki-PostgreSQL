@@ -467,3 +467,114 @@ core {Type $rowType rows in StatementAnswer $answer} (PostgresqlResult of (List 
 core {count in StatementAnswer $answer} (PostgresqlResult of NaturalNumber) {
   (PostgresqlResult of NaturalNumber) [$succeeded (answer $count)]
 }.
+
+# A place of a pool: a connection that nobody uses, or nothing when it did not start or it closed.
+Struct [$stream SystemStream?] → PooledPlace.
+
+core {empty place} PooledPlace {PooledPlace [$stream (nothing)]}.
+
+core {place with SystemStream $stream} PooledPlace {PooledPlace [$stream ((SystemStream?) [$some stream])]}.
+
+# How many places a pool has.
+core {places in a pool of (Bounded [$minimum 1, $maximum 1000]) $size} NaturalNumber {NaturalNumber of size}.
+
+core {pool of (Queue of PooledPlace) $places to PostgresqlAccess $access} PostgresqlPool {
+  PostgresqlPool [$access access, ($places) places]
+}.
+
+# The count without one, or nothing at 0.
+core {one less than NaturalNumber $count} NaturalNumber? {
+  (count equals 0) match [$true {nothing}, $false {(NaturalNumber?) [$some (count minus 1)!]}]
+}.
+
+# Puts places without a connection in a new pool.
+shell {put NaturalNumber $count empty places in (Queue of PooledPlace) $places} Nothing {
+  (one less than count) match [
+    $none {nothing},
+    $some {
+      _ → left.
+      put (empty place) in places.
+      put left empty places in places
+    }
+  ]
+}.
+
+# Takes every place of a pool, waiting for the ones in use, and closes its connection.
+shell {close NaturalNumber $count places of (Queue of PooledPlace) $places} Nothing {
+  (one less than count) match [
+    $none {nothing},
+    $some {
+      _ → left.
+      (stream in (take from places)) match [$none {nothing}, $some {end session on _}].
+      close left places of places
+    }
+  ]
+}.
+
+# The connection in a place that a queue gave. The queue of a pool never closes, so it always gives a place.
+core {stream in PooledPlace? $place} SystemStream? {place! $stream}.
+
+# Tells the server that a session ends, and closes its stream. The server also ends it when the stream closes, so a failure
+# of the message changes nothing.
+shell {end session on SystemStream $stream} Nothing {
+  write (end message) to stream; match [$failed {nothing}, $succeeded {nothing}].
+  leave stream
+}.
+
+# What work with a time limit gave, or that it was late.
+core {(Timed of (PostgresqlResult of (Type $valueType))) $timed within NaturalNumber $milliseconds} (PostgresqlResult of valueType) {
+  timed match [$finished {_}, $late {(PostgresqlProblem [$late milliseconds]) fails valueType}]
+}.
+
+# The outcome of a new connection of the system.
+core {result of (outcome of SystemStream) $opened} (PostgresqlResult of SystemStream) {
+  opened match [$failed {_ fails SystemStream}, $succeeded {(PostgresqlResult of SystemStream) [$succeeded _]}]
+}.
+
+core {SystemStream $stream after login (PostgresqlResult of Nothing) $login} (PostgresqlResult of SystemStream) {
+  login match [$failed {_ fails SystemStream}, $succeeded {(PostgresqlResult of SystemStream) [$succeeded stream]}]
+}.
+
+# The milliseconds that each step before the first statement can take.
+core {time to connect with PostgresqlAccess $access} NaturalNumber {NaturalNumber of (access $connectLimit)}.
+
+# A new stream whose login ended well. It closes when the login fails, is late or is cancelled.
+shell {stream logged in with PostgresqlAccess $access} (PostgresqlResult of SystemStream) {
+  (access $password) match [$none {}, $some {_ → password. hide password in error messages}].
+  time to connect with access → limit.
+  (PostgresqlResult of SystemStream) result of (async {
+    connect to (access $address) at (access $port); result of _
+  }) within limit milliseconds; _ within limit; match [
+    $failed {_ fails SystemStream},
+    $succeeded {
+      _ → stream.
+      # The queue closes when the login ended well.
+      queue Nothing → ready.
+      try {
+        (PostgresqlResult of Nothing) result of (async {log in on stream with access}) within limit milliseconds; _ within limit → login.
+        login match [$failed {nothing}, $succeeded {close ready}].
+        stream after login login
+      } finally {(ready is closed) match [$true {nothing}, $false {leave stream}]}
+    }
+  ]
+}.
+
+# The connection of a place when the server still answers on it, or a new one.
+shell {stream in PooledPlace? $place or logged in with PostgresqlAccess $access} (PostgresqlResult of SystemStream) {
+  time to connect with access → limit.
+  (stream in place) match [
+    $none {stream logged in with access},
+    $some {
+      _ → stream.
+      (PostgresqlResult of ServerAnswer) result of (async {
+        ask stream with (message 83 with []) until ["Z"] about (nothing)
+      }) within limit milliseconds; _ within limit; match [
+        $succeeded {stream after login (finished login)},
+        $failed {
+          leave stream.
+          stream logged in with access
+        }
+      ]
+    }
+  ]
+}.

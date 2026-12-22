@@ -1,0 +1,69 @@
+# Async blocks that share a pool with fewer connections than blocks, connections that come back clean, and connections that
+# fail.
+import "../postgresql.espuki".
+import "server.espuki".
+
+Struct [$number NaturalNumber] → Found.
+
+core {found (PostgresqlResult of (List of Found)) $result} U8String {
+  result match [$failed {message of _}, $succeeded {(_ map {U8String of (_ $number)}) separated by ","}]
+}.
+
+core {line of U8String $name with U8String $text} TerminalText {TerminalText of ([name, text] separated by ": ")}.
+
+# The number that identifies the connection in the server.
+core {session} Statement {statement "select pg_backend_pid() as number"}.
+core {waiting for NaturalNumber $number} Statement {
+  statement "select $number::bigint as number from pg_sleep(0.05)" with [$number number]
+}.
+core {kinds in (List of U8String) $sessions} NaturalNumber {
+  length of (sessions fold from ((Map [$key U8String, $value Nothing]) of []) {(_ $accumulated) with (_ $item) as (nothing)})
+}.
+core {different sessions (List of U8String) $sessions} TerminalText {line of "connections used" with (U8String of (kinds in sessions))}.
+
+shell {session on PostgresqlPool $pool} U8String {
+  on pool for (List of Found) run {
+    _ → database.
+    read Found rows of (waiting for 1) from database → waited.
+    waited match [$failed {waited}, $succeeded {read Found rows of (session) from database}]
+  }; found _
+}.
+
+shell {use PostgresqlPool $pool} Nothing {
+  # Six blocks share three connections.
+  [1, 2, 3, 4, 5, 6] map async {session on pool} → working.
+  await (all of working); different sessions _; print _.
+
+  # The next user of a connection does not find the temporary table, the setting or the transaction of the last one.
+  on pool for NaturalNumber run {
+    _ → database.
+    execute (statement "create temporary table leftovers (number bigint)") on database; shown _; print _.
+    execute (statement "set statement_timeout = 1") on database; shown _; print _.
+    execute (statement "begin") on database
+  }; shown _; print _.
+  on pool for NaturalNumber run {
+    _ → database.
+    execute (statement "select tablename from pg_tables where tablename = 'leftovers'") on database
+  }; shown _; print _.
+
+  # The server ends this connection, and the next code gets a new one.
+  on pool for NaturalNumber run {
+    _ → database.
+    execute (statement "select pg_terminate_backend(pg_backend_pid())") on database
+  }; shown _; print _.
+  try {
+    on pool for NaturalNumber run {throw "The program stopped."}; shown _; print _.
+  } catch {_ → exception. print (line of "exception" with (exception $message))}.
+  [1, 2, 3, 4, 5, 6] map async {session on pool} → workingAgain.
+  await (all of workingAgain); different sessions _; print _.
+}.
+
+shell {main} Nothing {
+  server address; match [
+    $invalid {throw (_ $message)},
+    $valid {
+      _ → address.
+      with postgresql pool of 3 connections to (test access at address) for Nothing run {_ → pool. use pool}
+    }
+  ]
+}.
