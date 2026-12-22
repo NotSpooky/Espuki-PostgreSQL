@@ -105,6 +105,7 @@ extra column is a problem that names the columns.
 | `boolean` | `Boolean` |
 | `smallint`, `integer`, `bigint` | `Integer`, `NaturalNumber`, a bounded integer or `LargeInteger` |
 | `real`, `double precision` | `Float64` |
+| `numeric` | `Decimal places` of the module "decimal", or `LargeInteger` for whole numbers |
 | any type, as text | `U8String` |
 
 The column of `$createdAt` is `created_at`.
@@ -142,4 +143,4 @@ server whose user `postgres` has the password `only-for-tests`, and they only ma
 ## Not done yet
 
 Joins and groups in the queries made with functions, migrations outside a transaction, bulk copies, a time limit for each
-statement, and columns of the types `numeric` (as `Decimal`), arrays, dates and enums, which a program reads and writes as text.
+statement, and columns of the types arrays, dates and enums, which a program reads and writes as text.

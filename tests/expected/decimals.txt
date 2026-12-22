@@ -1,0 +1,7 @@
+0
+2
+2 -0.10 none
+1 12345678901234567890.05 0.000001, 2 -0.10 none
+2
+The row 2 does not fit, column amount: The value of the column does not fit the type of its field.
+0

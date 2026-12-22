@@ -1,0 +1,41 @@
+# Decimal numbers in columns: exact values both ways, and values with more places than the type.
+import "../postgresql.espuki".
+import "../queries.espuki".
+import "decimal".
+import "server.espuki".
+
+Struct [$id Integer, $amount (Decimal 2), $rate (Decimal 6)?] → Payment.
+core {payments} (Table of Payment) {table "payments" of Payment}.
+core {some payments} (List of Payment) {[
+  Payment [$id 1, $amount (decimal "12345678901234567890.05"), $rate (((Decimal 6)?) [$some (decimal "0.000001")])],
+  Payment [$id 2, $amount (decimal "-0.10"), $rate (nothing)]
+]}.
+core {listed (PostgresqlResult of (List of Payment)) $result} TerminalText {
+  TerminalText of (result match [
+    $failed {message of _},
+    $succeeded {
+      _ map {
+        _ → payment.
+        [U8String of (payment $id), text of (payment $amount), (payment $rate) match [$none {"none"}, $some {text of _}]] separated by " "
+      }; separated by ", "
+    }
+  ])
+}.
+shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+  execute (statement "create temporary table payments (id bigint, amount numeric, rate numeric)") on database; shown _; print _.
+  execute (insertion of (some payments) in (payments)) on database; shown _; print _.
+  rows of (all of (payments); where {(_ $amount) less than (decimal "1.00")}) from database; listed _; print _.
+  rows of (all of (payments); ordered by $id) from database; listed _; print _.
+  execute (statement "update payments set amount = amount / 3") on database; shown _; print _.
+  rows of (all of (payments); ordered by $id) from database; listed _; print _.
+  execute (statement "drop table payments") on database
+}.
+shell {main} Nothing {
+  server address; match [
+    $invalid {throw (_ $message)},
+    $valid {
+      _ → address.
+      with postgresql (test access at address) for NaturalNumber run {_ → database. use database}; shown _; print _.
+    }
+  ]
+}.

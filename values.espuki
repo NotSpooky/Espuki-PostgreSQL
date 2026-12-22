@@ -1,4 +1,5 @@
 # Values of the program as text for the server, and the rows of the server as structs of the program. Core code.
+import "decimal".
 import "types".
 
 # The text of a statement with a number in the place of each name, and the names in the order of their numbers.
@@ -110,9 +111,20 @@ core {numbered text of U8String $text} NumberedText {
   NumberedText [$text (U8String of (reading $characters)), $names (reading $names)]
 }.
 
-# How a type goes in a column: as a value of another type that can be missing, as a whole number with limits, or as
-# text that the type reads. The others cannot.
-Sum [$optional Type, $bounded Nothing, $plain Nothing, $unsupported Nothing] → ColumnKind.
+# How a type goes in a column: as a value of another type that can be missing, as a whole number with limits, as a decimal
+# number with some places, or as text that the type reads. The others cannot.
+Sum [$optional Type, $bounded Nothing, $decimal NaturalNumber, $plain Nothing, $unsupported Nothing] → ColumnKind.
+
+# The places of the items of a list of `Decimal` numbers, which its type says.
+core {places of (List of (Decimal (NaturalNumber $places))) $numbers} NaturalNumber {places}.
+
+# The kind of a struct type: a `Decimal`, whose only field is `$units`, or one that no column holds.
+core {column kind of struct Type $valueType} ColumnKind {
+  ((fields of valueType)! equals ((List of TypeMember) of [TypeMember [$name $units, $type LargeInteger]])) match [
+    $true {ColumnKind [$decimal (places of ((List of valueType) of []))]},
+    $false {unsupported column}
+  ]
+}.
 
 core {unsupported column} ColumnKind {ColumnKind [$unsupported (nothing)]}.
 
@@ -132,7 +144,7 @@ core {column kind of Type $valueType} ColumnKind {
     $promise {unsupported column},
     $deferred {unsupported column},
     $queue {unsupported column},
-    $struct {unsupported column},
+    $struct {column kind of struct valueType},
     $sum {(valueType equals Boolean) match [$true {ColumnKind [$plain (nothing)]}, $false {unsupported column}]}
   ]
 }.
@@ -149,6 +161,7 @@ core {sent (Type $valueType) $value} U8String? {
         $false {(U8String?) [$some (U8String of value)]}
       ]
     },
+    $decimal {(U8String?) [$some (text of value)]},
     $bounded {(U8String?) [$some (U8String of value)]}
   ]
 }.
@@ -179,6 +192,18 @@ core {cell of Type $valueType from U8String? $written} (Cell of valueType) {
           (cell of innerType from written) match [
             $unfit {(Cell of valueType) [$unfit (nothing)]},
             $fits {(Cell of valueType) [$fits ((valueType) [$some _])]}
+          ]
+        }
+      ]
+    },
+    $decimal {
+      _ → places.
+      written match [
+        $none {(Cell of valueType) [$unfit (nothing)]},
+        $some {
+          (decimal from _ with places places) match [
+            $invalid {(Cell of valueType) [$unfit (nothing)]},
+            $valid {(Cell of valueType) [$fits _]}
           ]
         }
       ]
