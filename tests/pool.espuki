@@ -62,13 +62,72 @@ shell {use again PostgresqlPool $pool} Nothing {
   different sessions (first beside second); print _.
 }.
 
+# Uses a connection for more time than the pool lets others wait.
+shell {slow session on PostgresqlPool $pool} U8String {
+  on pool for (List of Found) run {
+    _ → database.
+    read Found rows of (statement "select 1::bigint as number from pg_sleep(0.3)") from database
+  }; found _
+}.
+
+# Stops the wait for a connection, so it always throws the exception of a cancelled block.
+shell {cancelled session on PostgresqlPool $pool} U8String {
+  async {session on pool} → waiting.
+  wait 20 milliseconds.
+  cancel waiting.
+  await waiting
+}.
+
+shell {compete for PostgresqlPool $pool} Nothing {
+  # The second block finds the only connection in use and does not wait until it is free.
+  async {slow session on pool} → slow.
+  async {session on pool} → waiting.
+  print (line of "waited too long" with (await waiting)).
+  print (line of "the first block" with (await slow)).
+  # The program stops waiting for a connection, and the pool still has every place.
+  async {slow session on pool} → again.
+  try {print (line of "the cancelled block" with (cancelled session on pool))} catch {_ → exception. print (line of "exception" with (exception $message))}.
+  print (line of "the block after a cancelled one" with (await again)).
+  session on pool → first.
+  session on pool → second.
+  different sessions (first beside second); print _.
+}.
+
+# Blocks whose limit ends at about the moment when a connection is free. A place that got lost would stop the end of the pool.
+shell {compete at the limit for PostgresqlPool $pool} Nothing {
+  # The login takes longer than the limit, so the connection starts before.
+  session on pool; different sessions (_ beside _); print _.
+  (0 until 200) map async {short session on pool} → working.
+  await (all of working); outcomes in _; print _.
+  session on pool → first.
+  session on pool → second.
+  different sessions (first beside second); print _.
+}.
+
+shell {short session on PostgresqlPool $pool} Boolean {
+  on pool for NaturalNumber run {_ → database. execute (statement "select 1") on database}; is expected _
+}.
+
+# Whether a result is one row or a wait that was too long, the two that a pool in use can give.
+core {is expected (PostgresqlResult of NaturalNumber) $result} Boolean {
+  result match [
+    $succeeded {_ equals 1},
+    $failed {(message of _) equals "Every connection of the pool was in use for 5 milliseconds."}
+  ]
+}.
+core {outcomes in (List of Boolean) $expected} TerminalText {
+  line of "expected results at the limit" with (U8String of (count of expected where {_}))
+}.
+
 shell {main} Nothing {
   server address; match [
     $invalid {throw (_ $message)},
     $valid {
       _ → address.
       with postgresql pool of 3 connections to (test access at address) for Nothing run {_ → pool. use pool}.
-      with postgresql pool of 1 connections to (test access at address) for Nothing run {_ → pool. use again pool}
+      with postgresql pool of 1 connections to (test access at address) for Nothing run {_ → pool. use again pool}.
+      with postgresql pool of 1 connections and wait limit 100 to (test access at address) for Nothing run {_ → pool. compete for pool}.
+      with postgresql pool of 1 connections and wait limit 5 to (test access at address) for Nothing run {_ → pool. compete at the limit for pool}
     }
   ]
 }.

@@ -6,3 +6,11 @@ connections used: 3
 The server refused the operation: terminating connection due to administrator command (code 57P01)
 exception: The program stopped.
 connections used: 1
+waited too long: Every connection of the pool was in use for 100 milliseconds.
+the first block: 1
+exception: The async block was cancelled.
+the block after a cancelled one: 1
+connections used: 1
+connections used: 1
+expected results at the limit: 200
+connections used: 1

@@ -417,6 +417,7 @@ core {(PostgresqlResult of ServerAnswer) $result keeps the connection} Boolean {
       _ match [
         $refused {true},
         $row {true},
+        $busy {true},
         $rolledBack {true},
         $undone {true},
         $migration {true},
@@ -516,8 +517,35 @@ core {place with SystemStream $stream} PooledPlace {PooledPlace [$stream ((Syste
 # How many places a pool has.
 core {places in a pool of (Bounded [$minimum 1, $maximum 1000]) $size} NaturalNumber {NaturalNumber of size}.
 
-core {pool of (Queue of PooledPlace) $places to PostgresqlAccess $access} PostgresqlPool {
-  PostgresqlPool [$access access, ($places) places]
+core {pool of (Queue of PooledPlace) $places to PostgresqlAccess $access waiting (statement milliseconds) $limit} PostgresqlPool {
+  PostgresqlPool [$access access, ($places) places, $waitLimit (NaturalNumber of limit)]
+}.
+
+# The problem of code that waited for a connection for longer than the pool allows.
+core {busy PostgresqlPool $pool fails Type $resultType} (PostgresqlResult of resultType) {
+  (PostgresqlProblem [$busy (pool $waitLimit)]) fails resultType
+}.
+
+# The place that a promise of a pool gave, whose queue never closes.
+core {taken PooledPlace? $place} PooledPlace {place!}.
+
+# Takes a place of a pool, or gives that it is late after some milliseconds. A place that arrives when nobody waits any more,
+# since the limit passed or something cancelled the code, goes back to the pool.
+shell {place of (Queue of PooledPlace) $places within NaturalNumber $limit milliseconds} (Timed of (PooledPlace?)) {
+  async {take from places} → taking.
+  # The queue closes when the code that waited has the place.
+  queue Nothing → received.
+  try {
+    (PooledPlace?) result of taking within limit milliseconds → ended.
+    ended match [$late {nothing}, $finished {close received}].
+    ended
+  } finally {(received is closed) match [$true {nothing}, $false {return taking to places}]}
+}.
+
+# Stops a wait for a place. The promise gives a place when it arrived first, and otherwise the exception of a cancelled block.
+shell {return (Promise of (PooledPlace?)) $taking to (Queue of PooledPlace) $places} Nothing {
+  cancel taking.
+  try {await taking → place. put (taken place) in places} catch {nothing}
 }.
 
 # The count without one, or nothing at 0.

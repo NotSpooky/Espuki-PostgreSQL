@@ -39,7 +39,8 @@ when the block throws or something cancels it. `access to "shop" as "app" at "db
 
 Each operation gives `$succeeded` with its value or `$failed` with a `PostgresqlProblem`, so a program handles both.
 
-Async blocks can share a pool. A block waits when the others use every connection. The next block finds a clean session, without
+Async blocks can share a pool. A block waits when the others use every connection, and gives the problem `$busy` after 30 seconds. `pool of
+10 connections and wait limit 5000 to access` sets another limit in milliseconds. The next block finds a clean session, without
 an open transaction, temporary tables or changed settings. A connection that failed never comes back.
 
 ## Queries made with functions
@@ -157,7 +158,6 @@ server whose user `postgres` has the password `only-for-tests`, and they only ma
 
 - Joins and groups in the queries made with functions.
 - A comparison of the struct types of a program with the tables of the server.
-- A limit for the time that work waits for a free connection of a pool.
 - Migrations outside a transaction.
 - `copy ... to stdout`. `read query from database in parts of N each {...}` reads large results.
 - The binding of a login to the certificate of the server.

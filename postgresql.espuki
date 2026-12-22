@@ -26,7 +26,7 @@ Struct [
 
 # Why an operation on a database failed: the server refused it, the system lost the connection, the login could not
 # go on, the server did not follow the protocol, a row does not fit its type, no answer came within some
-# milliseconds, the server undid a transaction because one of its statements failed, the program gave a reason to undo
+# milliseconds, every connection of a pool was in use for some milliseconds, the server undid a transaction because one of its statements failed, the program gave a reason to undo
 # it, or the migrations of the program are not the ones of the database.
 Sum [
   $refused ServerProblem,
@@ -35,6 +35,7 @@ Sum [
   $protocol U8String,
   $row RowProblem,
   $late NaturalNumber,
+  $busy NaturalNumber,
   $rolledBack Nothing,
   $undone U8String,
   $migration U8String
@@ -118,6 +119,7 @@ core {message of PostgresqlProblem $problem} U8String {
       ["The row ", U8String of (row $row), " does not fit, column ", row $column, ": ", row $reason] separated by ""
     },
     $late {["The server did not answer within ", U8String of _, " milliseconds."] separated by ""},
+    $busy {["Every connection of the pool was in use for ", U8String of _, " milliseconds."] separated by ""},
     $rolledBack {"The server undid the transaction, because one of its statements failed."},
     $undone {"The program undid the transaction: " joined with _},
     $migration {_}
@@ -140,18 +142,20 @@ shell {
 }.
 
 # Connections that a program uses again and again. It ends with the block that receives it, and async blocks can share it.
-Scoped of (Struct [$access PostgresqlAccess, $places (Queue of PooledPlace)]) → PostgresqlPool.
+Scoped of (Struct [$access PostgresqlAccess, $places (Queue of PooledPlace), $waitLimit NaturalNumber]) → PostgresqlPool.
 
 # Runs code with a pool of at most `size` connections and closes them at the end. A connection starts when the code
-# first needs it. The end waits for the code that still uses a connection.
+# first needs it. Code that waits for a free one for more milliseconds than the limit fails, after 30
+# seconds when the program gives no limit. The end waits for the code that still uses a connection.
 shell {
-  with postgresql pool of (Bounded [$minimum 1, $maximum 1000]) $size connections to PostgresqlAccess $access for Type $resultType run
+  with postgresql pool of (Bounded [$minimum 1, $maximum 1000]) $size connections
+  (and wait limit (statement milliseconds) $waitLimit or 30_000) to PostgresqlAccess $access for Type $resultType run
   (ShellBlock [$input PostgresqlPool, $result resultType]) $work
 } resultType {
   queue PooledPlace → pooled.
   places in a pool of size → count.
   put count empty places in pooled.
-  try {work of (pool of pooled to access)} finally {close count places of pooled}
+  try {work of (pool of pooled to access waiting waitLimit)} finally {close count places of pooled}
 }.
 
 # Lends a connection of a pool to some code, and waits for one while the others are in use. The next code that gets the
@@ -161,9 +165,19 @@ shell {
   on PostgresqlPool $pool for Type $resultType run
   (ShellBlock [$input PostgresqlConnection, $result (PostgresqlResult of resultType)]) $work
 } (PostgresqlResult of resultType) {
+  place of (pool $places) within (pool $waitLimit) milliseconds; match [
+    $late {busy pool fails resultType},
+    $finished {_ → place. on place of pool for resultType run work}
+  ]
+}.
+
+# Runs code with the connection in a place that the pool gave, and puts the place back.
+shell {
+  on PooledPlace? $place of PostgresqlPool $pool for Type $resultType run
+  (ShellBlock [$input PostgresqlConnection, $result (PostgresqlResult of resultType)]) $work
+} (PostgresqlResult of resultType) {
   pool $places → places.
   pool $access → access.
-  take from places → place.
   # The queue closes when the connection went back to the pool.
   queue Nothing → returned.
   try {
@@ -278,7 +292,8 @@ core {(PostgresqlResult of (Type $resultType)) $result after commit StatementAns
 }.
 
 # Whether the same operation can work later without doing anything twice, for the module "retry": the server undid the work
-# because of other transactions, or the program never reached a server that takes connections. When a connection was lost or an
+# because of other transactions, the program never reached a server that takes connections, or the work did not get a connection
+# of a pool. When a connection was lost or an
 # answer is late, nobody knows whether the server did the work, so the answer is no.
 core {PostgresqlProblem $problem is temporary} Boolean {
   problem match [
@@ -293,6 +308,7 @@ core {PostgresqlProblem $problem is temporary} Boolean {
     $protocol {false},
     $row {false},
     $late {false},
+    $busy {true},
     $rolledBack {false},
     $undone {false},
     $migration {false}

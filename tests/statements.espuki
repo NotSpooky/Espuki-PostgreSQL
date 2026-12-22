@@ -38,6 +38,7 @@ core {shown (PostgresqlResult of NaturalNumber) $result} TerminalText {
         $protocol {message of problem},
         $row {message of problem},
         $late {message of problem},
+        $busy {message of problem},
         $rolledBack {message of problem},
         $undone {message of problem},
         $migration {message of problem}
