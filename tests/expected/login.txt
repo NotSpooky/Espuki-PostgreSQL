@@ -1,0 +1,4 @@
+c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=qvT2SWdEH5Q06albL+hjSYuUhCG7VndFyzIb7CK4n9k=
+dc73ba42dd4ce0c289ae694a6a83aa2c0234ff44d5d0765eec9f47dcc06d48e8
+The server did not repeat the random text of the program, so its answer may come from another login.
+The server asks for 1 iterations for the password, and the program accepts from 4096 to 1000000.

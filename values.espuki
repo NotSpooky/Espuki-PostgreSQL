@@ -1,9 +1,6 @@
 # Values of the program as text for the server, and the rows of the server as structs of the program. Core code.
 import "types".
 
-# A statement of SQL with `$1`, `$2` and so on in the places of its values, and the values in that order.
-Struct [$text U8String, $values (List of (U8String?))] → Statement.
-
 # The text of a statement with a number in the place of each name, and the names in the order of their numbers.
 Struct [$text U8String, $names (List of U8String)] → NumberedText.
 
@@ -84,33 +81,6 @@ core {numbered text of U8String $text} NumberedText {
   (almost $place) match [$code {almost}, $quoted {almost}, $named {almost after the name _}] → reading.
   NumberedText [$text (U8String of (reading $characters)), $names (reading $names)]
 }.
-
-# The type of a statement, which proves that its text is known when the program is compiled, so data can never be
-# a part of it, and that each name in it has a value and each value has a name.
-core {statement type of U8String $text with Type $valuesType} Type {
-  (numbered text of text) $names → names.
-  (List of U8String) of ((fields of valuesType)! map {U8String of (_ $name)}) → given.
-  assert (not (names any {_ → name. not (given contains name)})) because "Each name after a `$` in a statement has a value.".
-  assert (not (given any {_ → name. not (names contains name)})) because "Each value of a statement has its name after a `$` in it.".
-  Statement
-}.
-
-# A statement whose text is a constant of the program, with a value for each name after a `$`:
-#
-#   statement "select name from people where age >= $minimumAge" with [$minimumAge 30]
-core {statement U8String $text with (Type $valuesType) $values} (statement type of text with valuesType) {
-  numbered text of text → numbered.
-  (Map [$key U8String, $value U8String?]) of (
-    (fields of valuesType)! map {
-      _ $name → name.
-      (Struct [$key U8String, $value U8String?]) [$key (U8String of name), $value (sent (values name))]
-    }
-  ) → given.
-  Statement [$text (numbered $text), $values ((numbered $names) map {(given at _)!})]
-}.
-
-# A statement without values.
-core {statement U8String $text} (statement type of text with (Struct [])) {Statement [$text ((numbered text of text) $text), $values []]}.
 
 # How a type goes in a column: as a value of another type that can be missing, as a whole number with limits, or as
 # text that the type reads. The others cannot.

@@ -1,0 +1,29 @@
+# Connections that cannot start, each with its reason.
+import "../postgresql.espuki".
+import "server.espuki".
+import "streams" only [{port number}].
+
+shell {report PostgresqlAccess $access} Nothing {
+  with postgresql access for NaturalNumber run {_ → database. execute (statement "select 1") on database}; shown _; print _.
+}.
+
+core {PostgresqlAccess $access without its password} PostgresqlAccess {access with [$password (nothing)]}.
+core {PostgresqlAccess $access as U8String $other} PostgresqlAccess {access with [$password (password other)]}.
+core {PostgresqlAccess $access to database U8String $name} PostgresqlAccess {access with [$database name]}.
+core {PostgresqlAccess $access through port (port number) $other} PostgresqlAccess {access with [$port other]}.
+
+shell {main} Nothing {
+  server address; match [
+    $invalid {throw (_ $message)},
+    $valid {
+      _ → address.
+      test access at address → usual.
+      report usual.
+      report (usual without its password).
+      report (usual as "wrong").
+      report (usual to database "missing").
+      report (usual through port 1).
+      report (test access at "not an address").
+    }
+  ]
+}.

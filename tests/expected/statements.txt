@@ -1,0 +1,13 @@
+0 rows
+1 rows
+2 rows
+1, Ada O'Hara; drop table players, 1.5, active
+2, , no score, idle
+3, ñandú 🚀, 2.0, active
+The server refused the operation: duplicate key value violates unique constraint "players_pkey" (code 23505) | ERROR | Key (id)=(1) already exists. | players | players_pkey
+The server refused the operation: syntax error at or near "selec" (code 42601) at the character 1 | ERROR | no detail | no table | no constraint
+The row 1 does not fit, column active: The value of the column does not fit the type of its field.
+The server refused the operation: canceling statement due to statement timeout (code 57014) | ERROR | no detail | no table | no constraint
+2 rows
+The server refused the operation: COPY from stdin failed: This function sends no data to copy. (code 57014) | ERROR | no detail | no table | no constraint
+0 rows

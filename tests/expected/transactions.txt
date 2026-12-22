@@ -1,0 +1,15 @@
+0
+1
+1 notes
+1
+The program undid the transaction: It did not want these changes.
+1 notes
+1
+The server refused the operation: null value in column "text" of relation "notes" violates not-null constraint (code 23502)
+The server undid the transaction, because one of its statements failed.
+1 notes
+1
+An exception went through the transaction: The program stopped.
+1 notes
+0
+The program cancelled the statement.

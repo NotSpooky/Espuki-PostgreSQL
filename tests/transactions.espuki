@@ -1,0 +1,77 @@
+# Transactions that end well, that the program undoes, that the server undoes and that something cancels.
+import "../postgresql.espuki".
+import "server.espuki".
+import "time".
+
+Struct [$total NaturalNumber] → Count.
+
+core {report of Exception $exception} TerminalText {
+  TerminalText of (["An exception went through the transaction: ", exception $message] separated by "")
+}.
+
+core {no value} (PostgresqlResult of NaturalNumber) {(PostgresqlResult of NaturalNumber) [$succeeded 0]}.
+core {refusal} (PostgresqlResult of NaturalNumber) {
+  (PostgresqlResult of NaturalNumber) [$failed (PostgresqlProblem [$undone "It did not want these changes."])]
+}.
+
+core {count in (PostgresqlResult of (List of Count)) $result} TerminalText {
+  TerminalText of (result match [
+    $failed {message of _},
+    $succeeded {((_ map {U8String of (_ $total)}) separated by ", ") joined with " notes"}
+  ])
+}.
+
+shell {count notes on PostgresqlConnection $database} Nothing {
+  read Count rows of (statement "select count(*) as total from notes") from database; count in _; print _.
+}.
+
+core {new note U8String $text} Statement {statement "insert into notes values ($text)" with [$text text]}.
+
+shell {add U8String $text on PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+  execute (new note text) on database
+}.
+
+core {ending of (Timed of (PostgresqlResult of NaturalNumber)) $timed} TerminalText {
+  timed match [$finished {shown _}, $late {TerminalText of "The program cancelled the statement."}]
+}.
+
+shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+  execute (statement "create temporary table notes (text text not null)") on database; shown _; print _.
+  transaction on database for NaturalNumber run {_ → work. add "kept" on work}; shown _; print _.
+  count notes on database.
+  transaction on database for NaturalNumber run {_ → work. add "undone" on work; shown _; print _. refusal}; shown _; print _.
+  count notes on database.
+  # The program goes on after a failed statement, but the server undoes the whole transaction.
+  transaction on database for NaturalNumber run {
+    _ → work.
+    add "lost" on work; shown _; print _.
+    execute (statement "insert into notes values (null)") on work; shown _; print _.
+    no value
+  }; shown _; print _.
+  count notes on database.
+  try {
+    transaction on database for NaturalNumber run {_ → work. add "thrown" on work; shown _; print _. throw "The program stopped."}; shown _; print _.
+  } catch {
+    _ → exception.
+    print (report of exception)
+  }.
+  count notes on database.
+  no value
+}.
+
+shell {main} Nothing {
+  server address; match [
+    $invalid {throw (_ $message)},
+    $valid {
+      _ → address.
+      with postgresql (test access at address) for NaturalNumber run {_ → database. use database}; shown _; print _.
+      # A cancelled statement does not hold up the program, and its connection closes.
+      (PostgresqlResult of NaturalNumber) result of (async {
+        with postgresql (test access at address) for NaturalNumber run {
+          _ → database.
+          execute (statement "select pg_sleep(1.5)") on database
+        }
+      }) within 200 milliseconds; ending of _; print _.
+    }
+  ]
+}.

@@ -1,6 +1,6 @@
+import "../postgresql.espuki".
 import "../values.espuki".
 Struct [$id Integer, $fullName U8String, $score Float64?, $active Boolean, $small (Bounded [$minimum 0, $maximum 9])] → Player.
-core {line of U8String $text} TerminalText {TerminalText of text}.
 core {shown Statement $statement} TerminalText {
   TerminalText of ([statement $text, (statement $values) map {_ match [$none {"null"}, $some {_}]}; separated by "|"] separated by " <- ")
 }.

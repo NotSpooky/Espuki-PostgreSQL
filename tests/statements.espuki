@@ -1,23 +1,10 @@
 # Statements against a test server, whose IP address is the first program argument. It only uses temporary tables.
 import "../postgresql.espuki".
-import "../values.espuki".
+import "server.espuki" only [{server address}, {test access at _}].
 
 Struct [$id Integer, $fullName U8String, $score Float64?, $active Boolean] → Player.
 
 core {line of U8String $text} TerminalText {TerminalText of text}.
-
-core {address in (List of U8String) $arguments} (Validated of U8String) {
-  (first of arguments) match [
-    $none {(Validated of U8String) [$invalid (ValidationError [$message "Give the IP address of the test server."])]},
-    $some {(Validated of U8String) [$valid _]}
-  ]
-}.
-
-input {server address} (Validated of U8String) {program arguments; address in _}.
-
-core {test access at U8String $address} PostgresqlAccess {
-  (access to "postgres" as "postgres" at address) with [$password ((U8String?) [$some "only-for-tests"]), $limit 2000]
-}.
 
 core {shown (PostgresqlResult of (List of Player)) $result} TerminalText {
   line of (result match [
@@ -50,7 +37,9 @@ core {shown (PostgresqlResult of NaturalNumber) $result} TerminalText {
         $login {message of problem},
         $protocol {message of problem},
         $row {message of problem},
-        $late {message of problem}
+        $late {message of problem},
+        $rolledBack {message of problem},
+        $undone {message of problem}
       ]
     }
   ])

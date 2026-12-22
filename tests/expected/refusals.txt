@@ -1,0 +1,6 @@
+1
+The login failed: The server asks for a password, and the access has none.
+The server refused the operation: password authentication failed for user "postgres" (code 28P01)
+The server refused the operation: database "missing" does not exist (code 3D000)
+The system refused `connect` for SERVER port 1: Connection refused (code 111)
+The system refused `connect` for not an address port 5432: This is not an IP address. `addresses of host _` finds the ones of a name.
