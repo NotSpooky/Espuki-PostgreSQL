@@ -2,7 +2,6 @@
 # its name, so nothing stays.
 import "../migrations.espuki".
 import "../postgresql.espuki".
-import "../values.espuki".
 import "retry".
 import "server.espuki".
 
