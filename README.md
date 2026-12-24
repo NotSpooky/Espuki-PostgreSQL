@@ -19,7 +19,7 @@ core {players from Integer $lowest} Statement {
   statement "select id, full_name, score from players where id >= $lowest order by id" with [$lowest lowest]
 }.
 
-shell {players on PostgresqlConnection $database} (PostgresqlResult of (List of Player)) {
+shell {players on PostgresqlConnection $database} (Result of (List of Player) or PostgresqlProblem) {
   read Player rows of (players from 10) from database
 }.
 ```
@@ -37,7 +37,8 @@ when the block throws or something cancels it. `access to "shop" as "app" at "db
 | `on pool for T run {_ → database. ...}` | what the block gives, with a connection that nobody else uses meanwhile |
 | `message of problem` | a problem in one line |
 
-Each operation gives `$succeeded` with its value or `$failed` with a `PostgresqlProblem`, so a program handles both.
+Each operation gives a `Result of T or PostgresqlProblem`: `$succeeded` with its value or `$failed` with the problem, so a
+program handles both.
 
 Async blocks can share a pool. A block waits when the others use every connection, and gives the problem `$busy` after 30 seconds. `pool of
 10 connections and wait limit 5000 to access` sets another limit in milliseconds. The next block finds a clean session, without
@@ -116,8 +117,7 @@ If the server refuses the statement, the migration can run again. An index that 
 so drop it first. A long statement needs more than the 3 minutes of a connection:
 `migrate (database limited to 3_600_000 milliseconds) with migrations`.
 
-For the module "retry" of the standard library, `problem is temporary` says whether repeating can help without doing anything twice, and
-`attempted result` gives a result as `attempt _` must.
+For the module "retry" of the standard library, `problem is temporary` says whether repeating can help without doing anything twice.
 
 ## What the compiler checks
 

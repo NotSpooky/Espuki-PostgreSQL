@@ -8,17 +8,17 @@ import "server.espuki".
 Struct [$number Integer, $text U8String?] → Line.
 core {lines} (Table of Line) {table "lines" of Line}.
 core {hard lines} (List of Line) {[
-  Line [$number 1, $text ((U8String?) [$some "tab\t, line\n, return\r, backslash \\, \\N, \\. and ñ 🚀"])],
-  Line [$number 2, $text (nothing)],
-  Line [$number 3, $text ((U8String?) [$some ""])]
+  Line [$number 1, $text ("tab\t, line\n, return\r, backslash \\, \\N, \\. and ñ 🚀")],
+  Line [$number 2, $text nothing],
+  Line [$number 3, $text ("")]
 ]}.
 core {part after NaturalNumber $count} (List of Line) {
   (count less than 100_000) match [
-    $true {(count until (count plus 25_000)!) map {_ → number. Line [$number (Integer of number)!, $text ((U8String?) [$some (U8String of number)])]}},
+    $true {(count until (count plus 25_000)!) map {_ → number. Line [$number (Integer of number)!, $text ((U8String of number))]}},
     $false {[]}
   ]
 }.
-core {same (PostgresqlResult of (List of Line)) $result} TerminalText {
+core {same (Result of (List of Line) or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [
     $failed {message of _},
     $succeeded {(_ equals (hard lines)) match [$true {"the same lines"}, $false {"other lines"}]}
@@ -30,26 +30,26 @@ core {summary of (List of Line) $part} TerminalText {
 }.
 core {line of Exception $exception} TerminalText {TerminalText of (exception $message)}.
 
-shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+shell {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   execute (statement "create temporary table lines (number bigint unique, text text)") on database; shown _; print _.
-  copy (hard lines) into (lines) on database; shown _; print _.
-  rows of (all of (lines); ordered by $number) from database; same _; print _.
+  copy (hard lines) into lines on database; shown _; print _.
+  rows of (all of lines; ordered by $number) from database; same _; print _.
   # The first number is there already, so none of these lines stay, and the connection goes on.
-  copy (hard lines) into (lines) on database; shown _; print _.
+  copy (hard lines) into lines on database; shown _; print _.
   execute (removal from (lines) where {(_ $number) less than 10}) on database; shown _; print _.
-  copy into (lines) on database each {part after _}; shown _; print _.
-  read (all of (lines); where {(_ $number) at least 20}; ordered by $number) from database in parts of 40_000 each {print (summary of _)}; shown _; print _.
+  copy into lines on database each {part after _}; shown _; print _.
+  read (all of lines; where {(_ $number) at least 20}; ordered by $number) from database in parts of 40_000 each {print (summary of _)}; shown _; print _.
   copy (hard lines) into (table "nothing" of Line) on database; shown _; print _.
   execute (statement "select 1") on database; shown _; print _.
   # The connection closes, since the server still waits for data.
-  try {copy into (lines) on database each {throw "The program has no more lines."}; shown _; print _.} catch {_ → exception. print (line of exception)}.
+  try {copy into lines on database each {throw "The program has no more lines."}; shown _; print _.} catch {_ → exception. print (line of exception)}.
   execute (statement "select 1") on database
 }.
 
 shell {main} Nothing {
   server address; match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       _ → address.
       with postgresql (test access at address) for NaturalNumber run {_ → database. use database}; shown _; print _.
     }

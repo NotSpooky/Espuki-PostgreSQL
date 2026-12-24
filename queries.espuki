@@ -6,6 +6,7 @@
 #   all of people; where {((_ $age) at least minimumAge) and ((_ $city) is "Quito")}; ordered by $name; first 10 rows; select [$id, $name]
 import "exchange.espuki".
 import "postgresql.espuki".
+import "results".
 import "types".
 import "values.espuki".
 
@@ -43,7 +44,7 @@ core {table U8String $name of Type $rowType} (Table of rowType) {
 
 # Every row of a table.
 core {all of (Table of (Type $rowType)) $table} (Query on rowType giving rowType) {
-  (Query on rowType giving rowType) [$table (table $name), $conditions [], $order [], $limit (nothing), $skipped 0]
+  (Query on rowType giving rowType) [$table (table $name), $conditions [], $order [], $limit nothing, $skipped 0]
 }.
 
 core {text U8String $sql} (List of Part) {(List of Part) of [Part [$text sql]]}.
@@ -86,7 +87,7 @@ core {
 
 # At most the first rows of a query.
 core {(Query on (Type $source) giving (Type $rowType)) $query first NaturalNumber $count rows} (Query on source giving rowType) {
-  query with [$limit ((NaturalNumber?) [$some count])]
+  query with [$limit count]
 }.
 
 # The rows of a query after the first ones.
@@ -193,7 +194,7 @@ core {statement of (Query on (Type $source) giving (Type $rowType)) $query} Stat
 }.
 
 # The rows of a query.
-shell {rows of (Query on (Type $source) giving (Type $rowType)) $query from PostgresqlConnection $database} (PostgresqlResult of (List of rowType)) {
+shell {rows of (Query on (Type $source) giving (Type $rowType)) $query from PostgresqlConnection $database} (Result of (List of rowType) or PostgresqlProblem) {
   read rowType rows of (statement of query) from database
 }.
 
@@ -316,14 +317,14 @@ core {Type $valueType can be missing} Boolean {
 # Why a field cannot hold the column with its name, or nothing when it can.
 core {difference between Type $valueType named U8String $name and (List of TableColumn) $columns} U8String? {
   (first of columns where {(_ $name) equals name}) match [
-    $none {(U8String?) [$some (["there is no column `", name, "`"] separated by "")]},
+    $none {(["there is no column `", name, "`"] separated by "")},
     $some {
       _ → column.
       (valueType holds column) match [
-        $false {(U8String?) [$some (["the field for the column `", name, "` cannot hold the type ", column $type] separated by "")]},
+        $false {(["the field for the column `", name, "` cannot hold the type ", column $type] separated by "")},
         $true {
           ((column $nullable) and (not (valueType can be missing))) match [
-            $true {(U8String?) [$some (["the column `", name, "` can be null and its field cannot be missing"] separated by "")]},
+            $true {(["the column `", name, "` can be null and its field cannot be missing"] separated by "")},
             $false {nothing}
           ]
         }
@@ -333,7 +334,7 @@ core {difference between Type $valueType named U8String $name and (List of Table
 }.
 
 # The result of a comparison of a table with the columns that the database has for it.
-core {(Table of (Type $rowType)) $table compared with (List of TableColumn) $columns} (PostgresqlResult of Nothing) {
+core {(Table of (Type $rowType)) $table compared with (List of TableColumn) $columns} (Result of Nothing or PostgresqlProblem) {
   ((length of columns) equals 0) match [
     $true {table differs because "the database has no table with this name"},
     $false {
@@ -342,22 +343,22 @@ core {(Table of (Type $rowType)) $table compared with (List of TableColumn) $col
         (difference between (member $type) named (column name for (member $name)) and columns) match [$none {[]}, $some {[_]}]
       }; flattened _ → differences.
       ((length of differences) equals 0) match [
-        $true {(PostgresqlResult of Nothing) [$succeeded (nothing)]},
+        $true {[$succeeded nothing]},
         $false {table differs because (differences separated by "; ")}
       ]
     }
   ]
 }.
 
-core {(Table of (Type $rowType)) $table differs because U8String $reason} (PostgresqlResult of Nothing) {
-  (PostgresqlResult of Nothing) [$failed (PostgresqlProblem [$table (["The table ", table $name, " differs from its type: ", reason, "."] separated by "")])]
+core {(Table of (Type $rowType)) $table differs because U8String $reason} (Result of Nothing or PostgresqlProblem) {
+  [$failed (PostgresqlProblem [$table (["The table ", table $name, " differs from its type: ", reason, "."] separated by "")])]
 }.
 
 # Compares the type of a table with the one that the database has, so a program can stop when it starts and not at the first
 # row that does not fit. The table can have more columns than the type.
-shell {compare (Table of (Type $rowType)) $table with PostgresqlConnection $database} (PostgresqlResult of Nothing) {
+shell {compare (Table of (Type $rowType)) $table with PostgresqlConnection $database} (Result of Nothing or PostgresqlProblem) {
   read TableColumn rows of (columns in table) from database; match [
-    $failed {_ fails Nothing},
+    $failed {failed with _},
     $succeeded {table compared with _}
   ]
 }.

@@ -1,6 +1,7 @@
 # PostgreSQL databases for Espuki programs, on the basic operations for connections: the whole protocol is Espuki
 # code. README.md shows how to use it. This file has everything that programs use.
 import "exchange.espuki".
+import "results".
 import "streams".
 import "types".
 import "values.espuki".
@@ -42,9 +43,6 @@ Sum [
   $table U8String
 ] → PostgresqlProblem.
 
-# What an operation gives.
-core {PostgresqlResult of Type $valueType} Type {Sum [$failed PostgresqlProblem, $succeeded valueType]}.
-
 # The milliseconds that a statement can take.
 core {statement milliseconds} Type {Bounded [$minimum 1, $maximum 2_147_483_647]}.
 
@@ -78,10 +76,10 @@ core {access to U8String $database as U8String $user at U8String $host} Postgres
   PostgresqlAccess [
     $host host,
     $port 5432,
-    $encryption (PostgresqlEncryption [$verified [$certificates (nothing), $groups []]]),
+    $encryption (PostgresqlEncryption [$verified [$certificates nothing, $groups []]]),
     $database database,
     $user user,
-    $password (nothing),
+    $password nothing,
     $limit 180_000,
     $connectLimit 10_000
   ]
@@ -132,10 +130,10 @@ core {message of PostgresqlProblem $problem} U8String {
 # it. It gives what the code gives, or why the program could not connect.
 shell {
   with postgresql PostgresqlAccess $access for Type $resultType run
-  (ShellBlock [$input PostgresqlConnection, $result (PostgresqlResult of resultType)]) $work
-} (PostgresqlResult of resultType) {
+  (ShellBlock [$input PostgresqlConnection, $result (Result of resultType or PostgresqlProblem)]) $work
+} (Result of resultType or PostgresqlProblem) {
   stream logged in with access; match [
-    $failed {_ fails resultType},
+    $failed {failed with _},
     $succeeded {
       _ → stream.
       try {work of (connection on stream limited to (access $limit))} finally {end session on stream}
@@ -165,26 +163,26 @@ shell {
 # whose code threw or was cancelled, closes and does not come back.
 shell {
   on PostgresqlPool $pool for Type $resultType run
-  (ShellBlock [$input PostgresqlConnection, $result (PostgresqlResult of resultType)]) $work
-} (PostgresqlResult of resultType) {
+  (ShellBlock [$input PostgresqlConnection, $result (Result of resultType or PostgresqlProblem)]) $work
+} (Result of resultType or PostgresqlProblem) {
   place of (pool $places) within (pool $waitLimit) milliseconds; match [
-    $late {busy pool fails resultType},
-    $finished {_ → place. on place of pool for resultType run work}
+    $failed {busy pool fails resultType},
+    $succeeded {_ → place. on place of pool for resultType run work}
   ]
 }.
 
 # Runs code with the connection in a place that the pool gave, and puts the place back.
 shell {
   on PooledPlace? $place of PostgresqlPool $pool for Type $resultType run
-  (ShellBlock [$input PostgresqlConnection, $result (PostgresqlResult of resultType)]) $work
-} (PostgresqlResult of resultType) {
+  (ShellBlock [$input PostgresqlConnection, $result (Result of resultType or PostgresqlProblem)]) $work
+} (Result of resultType or PostgresqlProblem) {
   pool $places → places.
   pool $access → access.
   # The queue closes when the connection went back to the pool.
   queue Nothing → returned.
   try {
     stream in place or logged in with access; match [
-      $failed {_ fails resultType},
+      $failed {failed with _},
       $succeeded {
         _ → stream.
         try {
@@ -205,17 +203,17 @@ shell {
 
 # Runs a statement and gives its rows as structs. The statement gives one column for each field of the type, with the name
 # of the field in lowercase and `_` between its words.
-shell {read Type $rowType rows of Statement $asked from PostgresqlConnection $database} (PostgresqlResult of (List of rowType)) {
+shell {read Type $rowType rows of Statement $asked from PostgresqlConnection $database} (Result of (List of rowType) or PostgresqlProblem) {
   answer of database to asked; match [
-    $failed {_ fails (List of rowType)},
+    $failed {failed with _},
     $succeeded {rowType rows in _}
   ]
 }.
 
 # Runs a statement and gives how many rows it changed.
-shell {execute Statement $asked on PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+shell {execute Statement $asked on PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   answer of database to asked; match [
-    $failed {_ fails NaturalNumber},
+    $failed {failed with _},
     $succeeded {count in _}
   ]
 }.
@@ -256,10 +254,10 @@ core {statement U8String $text} (statement type of text with (Struct [])) {State
 # Inside a transaction, use a savepoint of the server for a part that can fail alone.
 shell {
   transaction on PostgresqlConnection $database for Type $resultType run
-  (ShellBlock [$input PostgresqlConnection, $result (PostgresqlResult of resultType)]) $work
-} (PostgresqlResult of resultType) {
+  (ShellBlock [$input PostgresqlConnection, $result (Result of resultType or PostgresqlProblem)]) $work
+} (Result of resultType or PostgresqlProblem) {
   answer of database to (statement "begin"); match [
-    $failed {_ fails resultType},
+    $failed {failed with _},
     $succeeded {
       try {work of database} catch {
         _ → exception.
@@ -272,11 +270,11 @@ shell {
         $failed {
           _ → problem.
           # The problem of the work says more than a problem of this statement, after which nothing stays either.
-          answer of database to (statement "rollback"); match [$failed {problem fails resultType}, $succeeded {problem fails resultType}]
+          answer of database to (statement "rollback"); match [$failed {failed with problem}, $succeeded {failed with problem}]
         },
         $succeeded {
           answer of database to (statement "commit"); match [
-            $failed {_ fails resultType},
+            $failed {failed with _},
             $succeeded {result after commit _}
           ]
         }
@@ -286,10 +284,10 @@ shell {
 }.
 
 # The result of a transaction after its `commit`, for which a server says `ROLLBACK` when it undid the transaction.
-core {(PostgresqlResult of (Type $resultType)) $result after commit StatementAnswer $answer} (PostgresqlResult of resultType) {
+core {(Result of (Type $resultType) or PostgresqlProblem) $result after commit StatementAnswer $answer} (Result of resultType or PostgresqlProblem) {
   ((answer $done) equals "COMMIT") match [
     $true {result},
-    $false {(PostgresqlProblem [$rolledBack (nothing)]) fails resultType}
+    $false {failed with (PostgresqlProblem [$rolledBack nothing])}
   ]
 }.
 
@@ -314,13 +312,5 @@ core {PostgresqlProblem $problem is temporary} Boolean {
     $undone {false},
     $migration {false},
     $table {false}
-  ]
-}.
-
-# A result as the module "retry" takes it from `attempt _`.
-core {attempted (PostgresqlResult of (Type $valueType)) $result} (Validated of valueType or PostgresqlProblem) {
-  result match [
-    $failed {(Validated of valueType or PostgresqlProblem) [$invalid _]},
-    $succeeded {(Validated of valueType or PostgresqlProblem) [$valid _]}
   ]
 }.

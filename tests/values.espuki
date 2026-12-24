@@ -10,7 +10,7 @@ core {shown (Rows of Player) $rows} TerminalText {
     $fitting {_ map {_ → player. [U8String of (player $id), player $fullName, (player $active) match [$true {"active"}, $false {"idle"}], U8String of (player $small)] separated by ","}; separated by ";"}
   ])
 }.
-core {some U8String $text} U8String? {(U8String?) [$some text]}.
+core {some U8String $text} U8String? {text}.
 core {no text} U8String? {nothing}.
 shell {main} Nothing {
   print (shown (statement "select '$no', $age, $name, $age where $age>$name" with [$age 30, $name "O'Hara $age"])).

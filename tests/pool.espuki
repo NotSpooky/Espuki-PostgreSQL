@@ -5,7 +5,7 @@ import "server.espuki".
 
 Struct [$number NaturalNumber] → Found.
 
-core {found (PostgresqlResult of (List of Found)) $result} U8String {
+core {found (Result of (List of Found) or PostgresqlProblem) $result} U8String {
   result match [$failed {message of _}, $succeeded {(_ map {U8String of (_ $number)}) separated by ","}]
 }.
 
@@ -17,7 +17,7 @@ core {waiting for NaturalNumber $number} Statement {
   statement "select $number::bigint as number from pg_sleep(0.05)" with [$number number]
 }.
 core {kinds in (List of U8String) $sessions} NaturalNumber {
-  length of (sessions fold from ((Map [$key U8String, $value Nothing]) of []) {(_ $accumulated) with (_ $item) as (nothing)})
+  length of (sessions fold from ((Map [$key U8String, $value Nothing]) of []) {(_ $accumulated) with (_ $item) as nothing})
 }.
 core {U8String $first beside U8String $second} (List of U8String) {[first, second]}.
 core {different sessions (List of U8String) $sessions} TerminalText {line of "connections used" with (U8String of (kinds in sessions))}.
@@ -26,7 +26,7 @@ shell {session on PostgresqlPool $pool} U8String {
   on pool for (List of Found) run {
     _ → database.
     read Found rows of (waiting for 1) from database → waited.
-    waited match [$failed {waited}, $succeeded {read Found rows of (session) from database}]
+    waited match [$failed {waited}, $succeeded {read Found rows of session from database}]
   }; found _
 }.
 
@@ -109,7 +109,7 @@ shell {short session on PostgresqlPool $pool} Boolean {
 }.
 
 # Whether a result is one row or a wait that was too long, the two that a pool in use can give.
-core {is expected (PostgresqlResult of NaturalNumber) $result} Boolean {
+core {is expected (Result of NaturalNumber or PostgresqlProblem) $result} Boolean {
   result match [
     $succeeded {_ equals 1},
     $failed {(message of _) equals "Every connection of the pool was in use for 5 milliseconds."}
@@ -121,8 +121,8 @@ core {outcomes in (List of Boolean) $expected} TerminalText {
 
 shell {main} Nothing {
   server address; match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       _ → address.
       with postgresql pool of 3 connections to (test access at address) for Nothing run {_ → pool. use pool}.
       with postgresql pool of 1 connections to (test access at address) for Nothing run {_ → pool. use again pool}.

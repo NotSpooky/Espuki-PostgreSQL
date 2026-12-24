@@ -4,6 +4,7 @@ import "encodings".
 import "login.espuki".
 import "postgresql.espuki".
 import "protocol.espuki".
+import "results".
 import "streams".
 import "time".
 import "values.espuki".
@@ -62,31 +63,31 @@ core {server problem in (byte list) $content about U8String? $statement} ServerP
   ]
 }.
 
-core {PostgresqlProblem $problem instead of Type $valueType} (Validated of valueType or PostgresqlProblem) {
-  (Validated of valueType or PostgresqlProblem) [$invalid problem]
+core {PostgresqlProblem $problem instead of Type $valueType} (Result of valueType or PostgresqlProblem) {
+  [$failed problem]
 }.
 
-core {complete (List of ServerMessage) $arrived} (Validated of ServerAnswer or PostgresqlProblem) {
-  (Validated of ServerAnswer or PostgresqlProblem) [$valid (ServerAnswer [($messages) arrived])]
+core {complete (List of ServerMessage) $arrived} (Result of ServerAnswer or PostgresqlProblem) {
+  [$succeeded (ServerAnswer [($messages) arrived])]
 }.
 
-core {SystemError $problem instead of Type $valueType} (Validated of valueType or PostgresqlProblem) {
+core {SystemError $problem instead of Type $valueType} (Result of valueType or PostgresqlProblem) {
   (PostgresqlProblem [$system problem]) instead of valueType
 }.
 
-core {U8String $problem instead of Type $valueType} (Validated of valueType or PostgresqlProblem) {
+core {U8String $problem instead of Type $valueType} (Result of valueType or PostgresqlProblem) {
   (PostgresqlProblem [$protocol problem]) instead of valueType
 }.
 
-core {(byte list) $bytes that arrived} (Validated of (byte list) or PostgresqlProblem) {
+core {(byte list) $bytes that arrived} (Result of (byte list) or PostgresqlProblem) {
   ((length of bytes) equals 0) match [
     $true {(U8String of "The server closed the connection.") instead of (byte list)},
-    $false {(Validated of (byte list) or PostgresqlProblem) [$valid bytes]}
+    $false {[$succeeded bytes]}
   ]
 }.
 
 # The next bytes of a stream.
-input {bytes arriving at SystemStream $stream} (Validated of (byte list) or PostgresqlProblem) {
+input {bytes arriving at SystemStream $stream} (Result of (byte list) or PostgresqlProblem) {
   wait until stream can be read.
   read at most 65_536 bytes of stream; match [
     $failed {_ instead of (byte list)},
@@ -109,17 +110,17 @@ core {problem in (List of ServerMessage) $messages about U8String? $statement or
 }.
 
 # The messages of the server until one of some kinds.
-input {answer of SystemStream $stream until (List of Char) $kinds} (Validated of ServerAnswer or PostgresqlProblem) {
+input {answer of SystemStream $stream until (List of Char) $kinds} (Result of ServerAnswer or PostgresqlProblem) {
   answer of stream until kinds with [] and []
 }.
 
 # The messages of the server until one of some kinds, after some messages and bytes that already arrived.
 input {
   answer of SystemStream $stream until (List of Char) $kinds with (List of ServerMessage) $before and (byte list) $rest
-} (Validated of ServerAnswer or PostgresqlProblem) {
+} (Result of ServerAnswer or PostgresqlProblem) {
   bytes arriving at stream; match [
-    $invalid {(problem in before about (nothing) or _) instead of ServerAnswer},
-    $valid {
+    $failed {(problem in before about nothing or _) instead of ServerAnswer},
+    $succeeded {
       messages in (rest and then _) from 0 after before; match [
         $broken {_ instead of ServerAnswer},
         $read {
@@ -134,26 +135,17 @@ input {
   ]
 }.
 
-core {PostgresqlProblem $problem fails Type $valueType} (PostgresqlResult of valueType) {
-  (PostgresqlResult of valueType) [$failed problem]
-}.
+# A problem of the system as the one of an operation.
+core {system failure SystemError $problem} (Result of Never or PostgresqlProblem) {[$failed (PostgresqlProblem [$system problem])]}.
 
-core {SystemError $problem fails Type $valueType} (PostgresqlResult of valueType) {
-  (PostgresqlProblem [$system problem]) fails valueType
-}.
-
-core {login failure U8String $reason} (PostgresqlResult of Nothing) {(PostgresqlProblem [$login reason]) fails Nothing}.
-
-core {Type $valueType result (valueType) $value} (PostgresqlResult of valueType) {
-  (PostgresqlResult of valueType) [$succeeded value]
-}.
+core {login failure U8String $reason} (Result of Nothing or PostgresqlProblem) {failed with (PostgresqlProblem [$login reason])}.
 
 # An answer without errors, or the error that the server sent in it.
-core {ServerAnswer $answer about U8String? $statement} (PostgresqlResult of ServerAnswer) {
+core {ServerAnswer $answer about U8String? $statement} (Result of ServerAnswer or PostgresqlProblem) {
   ((answer $messages) any {(_ $kind) equals "E"}) match [
-    $false {(PostgresqlResult of ServerAnswer) [$succeeded answer]},
+    $false {[$succeeded answer]},
     $true {
-      (problem in (answer $messages) about statement or (PostgresqlProblem [$protocol "The server sent an error without fields."])) fails ServerAnswer
+      failed with (problem in (answer $messages) about statement or (PostgresqlProblem [$protocol "The server sent an error without fields."]))
     }
   ]
 }.
@@ -161,13 +153,13 @@ core {ServerAnswer $answer about U8String? $statement} (PostgresqlResult of Serv
 # Sends a request and gives the answer, until a message of one of some kinds. An error of the server is a problem.
 shell {
   ask SystemStream $stream with (byte list) $request until (List of Char) $kinds about U8String? $statement
-} (PostgresqlResult of ServerAnswer) {
+} (Result of ServerAnswer or PostgresqlProblem) {
   write request to stream; match [
-    $failed {_ fails ServerAnswer},
+    $failed {system failure _},
     $succeeded {
       answer of stream until kinds; match [
-        $invalid {_ fails ServerAnswer},
-        $valid {_ about statement}
+        $failed {failed with _},
+        $succeeded {_ about statement}
       ]
     }
   ]
@@ -204,7 +196,7 @@ core {login request in ServerMessage $message} LoginRequest {
     $false {
       four byte number in content at 0 → code.
       (code equals 0) match [
-        $true {LoginRequest [$accepted (nothing)]},
+        $true {LoginRequest [$accepted nothing]},
         $false {
           (code equals 11) match [
             $true {LoginRequest [$challenge (content after four bytes of content)]},
@@ -214,7 +206,7 @@ core {login request in ServerMessage $message} LoginRequest {
                 $false {
                   # The names of the ways to log in, each one with a 0 after it.
                   ((code equals 10) and (((content after four bytes of content) split by "\u{0}") contains "SCRAM-SHA-256")) match [
-                    $true {LoginRequest [$proof (nothing)]},
+                    $true {LoginRequest [$proof nothing]},
                     $false {LoginRequest [$other code]}
                   ]
                 }
@@ -237,15 +229,15 @@ core {login request in ServerAnswer $answer} LoginRequest {
 }.
 
 # The random text of a login: 18 bytes that nobody can predict.
-input {login nonce} (Validated of U8String or PostgresqlProblem) {
+input {login nonce} (Result of U8String or PostgresqlProblem) {
   random list of 18 bytes; match [
-    $invalid {(_ $message) instead of U8String},
-    $valid {nonce of _}
+    $failed {(_ $message) instead of U8String},
+    $succeeded {nonce of _}
   ]
 }.
 
-core {nonce of (byte list) $bytes} (Validated of U8String or PostgresqlProblem) {
-  (Validated of U8String or PostgresqlProblem) [$valid (base64 text of bytes)]
+core {nonce of (byte list) $bytes} (Result of U8String or PostgresqlProblem) {
+  [$succeeded (base64 text of bytes)]
 }.
 
 # The message that starts a login by SCRAM-SHA-256: its name, and its first message with the count of its bytes.
@@ -263,13 +255,13 @@ core {ServerAnswer $answer ends the login with LoginProof $proof} Boolean {
   and (requests any {_ match [$signature {_ proves (proof $expected)}, $accepted {false}, $proof {false}, $challenge {false}, $other {false}]})
 }.
 
-core {finished login} (PostgresqlResult of Nothing) {(PostgresqlResult of Nothing) [$succeeded (nothing)]}.
+core {finished login} (Result of Nothing or PostgresqlProblem) {[$succeeded nothing]}.
 
 # Logs in on a new stream. With a password in the access, the server must ask for it and prove that it knows it too, so
 # somebody who takes the place of the server learns nothing. Without one, the server must not ask.
-shell {log in on SystemStream $stream with PostgresqlAccess $access} (PostgresqlResult of Nothing) {
-  ask stream with (start of access) until ["R", "E", "Z"] about (nothing); match [
-    $failed {_ fails Nothing},
+shell {log in on SystemStream $stream with PostgresqlAccess $access} (Result of Nothing or PostgresqlProblem) {
+  ask stream with (start of access) until ["R", "E", "Z"] about nothing; match [
+    $failed {failed with _},
     $succeeded {
       _ → answer.
       (login request in answer) match [
@@ -294,26 +286,26 @@ shell {log in on SystemStream $stream with PostgresqlAccess $access} (Postgresql
 }.
 
 # Waits until the server is ready for statements, if it did not say so yet.
-shell {settle SystemStream $stream after ServerAnswer $answer} (PostgresqlResult of Nothing) {
+shell {settle SystemStream $stream after ServerAnswer $answer} (Result of Nothing or PostgresqlProblem) {
   ((answer $messages) end with ["Z"]) match [
     $true {finished login},
     $false {
       answer of stream until ["Z", "E"]; match [
-        $invalid {_ fails Nothing},
-        $valid {(_ about (nothing)) match [$failed {_ fails Nothing}, $succeeded {finished login}]}
+        $failed {failed with _},
+        $succeeded {(_ about nothing) match [$failed {failed with _}, $succeeded {finished login}]}
       ]
     }
   ]
 }.
 
 # Proves that the program knows the password, and checks that the server does.
-shell {prove U8String $password on SystemStream $stream} (PostgresqlResult of Nothing) {
+shell {prove U8String $password on SystemStream $stream} (Result of Nothing or PostgresqlProblem) {
   login nonce; match [
-    $invalid {_ fails Nothing},
-    $valid {
+    $failed {failed with _},
+    $succeeded {
       _ → nonce.
-      ask stream with (login start with nonce) until ["R", "E"] about (nothing); match [
-        $failed {_ fails Nothing},
+      ask stream with (login start with nonce) until ["R", "E"] about nothing; match [
+        $failed {failed with _},
         $succeeded {
           (login request in _) match [
             $challenge {
@@ -321,8 +313,8 @@ shell {prove U8String $password on SystemStream $stream} (PostgresqlResult of No
                 $refused {login failure _},
                 $ready {
                   _ → proof.
-                  ask stream with (login answer (proof $message)) until ["Z", "E"] about (nothing); match [
-                    $failed {_ fails Nothing},
+                  ask stream with (login answer (proof $message)) until ["Z", "E"] about nothing; match [
+                    $failed {failed with _},
                     $succeeded {
                       (_ ends the login with proof) match [
                         $true {finished login},
@@ -358,16 +350,16 @@ core {count of rows in U8String $tag} NaturalNumber {
 }.
 
 # What a statement gave, from the messages of the server, or nothing when one of them is broken.
-core {statement answer in ServerAnswer $answer} (PostgresqlResult of StatementAnswer) {
+core {statement answer in ServerAnswer $answer} (Result of StatementAnswer or PostgresqlProblem) {
   (answer $messages) keep {(_ $kind) equals "D"}; map {row values in (_ $content)} → rows.
   (answer $messages) keep {(_ $kind) equals "T"}; map {column names in (_ $content)}; first of _ → columns.
   (answer $messages) keep {(_ $kind) equals "C"}; map {(text from (_ $content)) match [$none {""}, $some {_}]}; first of _ → tag.
-  columns match [$none {((List of U8String)?) [$some []]}, $some {_}] → names.
+  columns match [$none {[]}, $some {_}] → names.
   ((names match [$none {true}, $some {false}]) or (rows any {_ match [$none {true}, $some {false}]})) match [
-    $true {(PostgresqlProblem [$protocol "The server sent a row that does not follow the protocol."]) fails StatementAnswer},
+    $true {failed with (PostgresqlProblem [$protocol "The server sent a row that does not follow the protocol."])},
     $false {
       assert (not ((answer $messages) any {(_ $kind) equals "H"})) because "A statement here does not copy data to the program: `copy ... to stdout` gives no rows.".
-      (PostgresqlResult of StatementAnswer) [$succeeded (StatementAnswer [
+      [$succeeded (StatementAnswer [
         $columns names!,
         $rows (rows map {_!}),
         $count (tag match [$none {NaturalNumber of 0}, $some {count of rows in _}]),
@@ -381,19 +373,19 @@ core {statement answer in ServerAnswer $answer} (PostgresqlResult of StatementAn
 core {wait for NaturalNumber $limit} NaturalNumber {(limit plus 5000)!}.
 
 # The text of a statement, for its problems.
-core {text of Statement $asked} U8String? {(U8String?) [$some (asked $text)]}.
+core {text of Statement $asked} U8String? {(asked $text)}.
 
 # The messages that refuse to send the data that `copy ... from stdin` waits for, and end the statement.
 core {copy refusal} (byte list) {
   (message 102 with (ended text "This function sends no data to copy.")) followed by (message 83 with [])
 }.
 
-core {ServerAnswer $answer as a result} (PostgresqlResult of ServerAnswer) {(PostgresqlResult of ServerAnswer) [$succeeded answer]}.
+core {ServerAnswer $answer as a result} (Result of ServerAnswer or PostgresqlProblem) {[$succeeded answer]}.
 
 # Sends a statement and gives the messages of its answer.
-shell {run Statement $asked on SystemStream $stream} (PostgresqlResult of ServerAnswer) {
+shell {run Statement $asked on SystemStream $stream} (Result of ServerAnswer or PostgresqlProblem) {
   ask stream with (statement messages (asked $text) with (asked $values)) until ["Z", "G"] about (text of asked); match [
-    $failed {_ fails ServerAnswer},
+    $failed {failed with _},
     $succeeded {
       _ → answer.
       ((answer $messages) end with ["G"]) match [
@@ -404,13 +396,13 @@ shell {run Statement $asked on SystemStream $stream} (PostgresqlResult of Server
   ]
 }.
 
-# Closes a stream that the program does not use any more. A failure changes nothing: the stream was already closed,
+# Closes a stream that the program does not use any more. A failed with changes nothing: the stream was already closed,
 # or the system lost it.
 shell {leave SystemStream $stream} Nothing {close stream; match [$failed {nothing}, $succeeded {nothing}]}.
 
 # Whether a connection can go on after a result: not when the system or the protocol failed, since the rest of the
 # answer could reach the next statement.
-core {(PostgresqlResult of ServerAnswer) $result keeps the connection} Boolean {
+core {(Result of ServerAnswer or PostgresqlProblem) $result keeps the connection} Boolean {
   result match [
     $succeeded {true},
     $failed {
@@ -436,9 +428,9 @@ core {limit change of PostgresqlConnection $database} (Struct [$before Statement
   ((database $limit) equals (database $sessionLimit)) match [
     $true {nothing},
     $false {
-      ((Struct [$before Statement, $after Statement])?) [$some [
+      [
         $before (limit statement for (database $limit)), $after (limit statement for (database $sessionLimit))
-      ]]
+      ]
     }
   ]
 }.
@@ -448,13 +440,13 @@ core {limit statement for NaturalNumber $milliseconds} Statement {
 }.
 
 # Runs a statement with the limit of its connection and gives what the server answers.
-shell {answer of PostgresqlConnection $database to Statement $asked} (PostgresqlResult of StatementAnswer) {
+shell {answer of PostgresqlConnection $database to Statement $asked} (Result of StatementAnswer or PostgresqlProblem) {
   (limit change of database) match [
     $none {plain answer of database to asked},
     $some {
       _ → change.
       plain answer of database to (change $before); match [
-        $failed {_ fails StatementAnswer},
+        $failed {failed with _},
         $succeeded {
           plain answer of database to asked → result.
           # This only fails in a transaction that failed, whose end also undoes the first change, or when the
@@ -469,20 +461,20 @@ shell {answer of PostgresqlConnection $database to Statement $asked} (Postgresql
 
 # Runs a statement and gives what the server answers. When the answer is late or something cancels the wait, the
 # stream closes, so that the next statement cannot read the rest of this answer: it gives an error.
-shell {plain answer of PostgresqlConnection $database to Statement $asked} (PostgresqlResult of StatementAnswer) {
+shell {plain answer of PostgresqlConnection $database to Statement $asked} (Result of StatementAnswer or PostgresqlProblem) {
   database $stream → stream.
   # The queue closes when the whole answer arrived.
   queue Nothing → complete.
   try {
-    (PostgresqlResult of ServerAnswer) result of (async {
+    result of (async {
       run asked on stream
     }) within (wait for (database $limit)) milliseconds; match [
-      $finished {
+      $succeeded {
         _ → result.
         (result keeps the connection) match [$true {close complete}, $false {nothing}].
-        result match [$failed {_ fails StatementAnswer}, $succeeded {statement answer in _}]
+        result match [$failed {failed with _}, $succeeded {statement answer in _}]
       },
-      $late {late answer after (wait for (database $limit))}
+      $failed {late answer after (wait for (database $limit))}
     ]
   } finally {
     (complete is closed) match [
@@ -492,28 +484,28 @@ shell {plain answer of PostgresqlConnection $database to Statement $asked} (Post
   }
 }.
 
-core {late answer after NaturalNumber $milliseconds} (PostgresqlResult of StatementAnswer) {
-  (PostgresqlProblem [$late milliseconds]) fails StatementAnswer
+core {late answer after NaturalNumber $milliseconds} (Result of StatementAnswer or PostgresqlProblem) {
+  failed with (PostgresqlProblem [$late milliseconds])
 }.
 
 # The rows of an answer as structs.
-core {Type $rowType rows in StatementAnswer $answer} (PostgresqlResult of (List of rowType)) {
+core {Type $rowType rows in StatementAnswer $answer} (Result of (List of rowType) or PostgresqlProblem) {
   (rows of rowType from (answer $columns) with (answer $rows)) match [
-    $unfit {(PostgresqlProblem [$row _]) fails (List of rowType)},
-    $fitting {(PostgresqlResult of (List of rowType)) [$succeeded _]}
+    $unfit {failed with (PostgresqlProblem [$row _])},
+    $fitting {[$succeeded _]}
   ]
 }.
 
-core {count in StatementAnswer $answer} (PostgresqlResult of NaturalNumber) {
-  (PostgresqlResult of NaturalNumber) [$succeeded (answer $count)]
+core {count in StatementAnswer $answer} (Result of NaturalNumber or PostgresqlProblem) {
+  [$succeeded (answer $count)]
 }.
 
 # A place of a pool: a connection that nobody uses, or nothing when it did not start or it closed.
 Struct [$stream SystemStream?] → PooledPlace.
 
-core {empty place} PooledPlace {PooledPlace [$stream (nothing)]}.
+core {empty place} PooledPlace {PooledPlace [$stream nothing]}.
 
-core {place with SystemStream $stream} PooledPlace {PooledPlace [$stream ((SystemStream?) [$some stream])]}.
+core {place with SystemStream $stream} PooledPlace {PooledPlace [$stream stream]}.
 
 # How many places a pool has.
 core {places in a pool of (Bounded [$minimum 1, $maximum 1000]) $size} NaturalNumber {NaturalNumber of size}.
@@ -523,8 +515,8 @@ core {pool of (Queue of PooledPlace) $places to PostgresqlAccess $access waiting
 }.
 
 # The problem of code that waited for a connection for longer than the pool allows.
-core {busy PostgresqlPool $pool fails Type $resultType} (PostgresqlResult of resultType) {
-  (PostgresqlProblem [$busy (pool $waitLimit)]) fails resultType
+core {busy PostgresqlPool $pool fails Type $resultType} (Result of resultType or PostgresqlProblem) {
+  failed with (PostgresqlProblem [$busy (pool $waitLimit)])
 }.
 
 # The place that a promise of a pool gave, whose queue never closes.
@@ -532,13 +524,13 @@ core {taken PooledPlace? $place} PooledPlace {place!}.
 
 # Takes a place of a pool, or gives that it is late after some milliseconds. A place that arrives when nobody waits any more,
 # since the limit passed or something cancelled the code, goes back to the pool.
-shell {place of (Queue of PooledPlace) $places within NaturalNumber $limit milliseconds} (Timed of (PooledPlace?)) {
+shell {place of (Queue of PooledPlace) $places within NaturalNumber $limit milliseconds} (Result of (PooledPlace?) or TimeLimit) {
   async {take from places} → taking.
   # The queue closes when the code that waited has the place.
   queue Nothing → received.
   try {
-    (PooledPlace?) result of taking within limit milliseconds → ended.
-    ended match [$late {nothing}, $finished {close received}].
+    result of taking within limit milliseconds → ended.
+    ended match [$failed {nothing}, $succeeded {close received}].
     ended
   } finally {(received is closed) match [$true {nothing}, $false {return taking to places}]}
 }.
@@ -551,7 +543,7 @@ shell {return (Promise of (PooledPlace?)) $taking to (Queue of PooledPlace) $pla
 
 # The count without one, or nothing at 0.
 core {one less than NaturalNumber $count} NaturalNumber? {
-  (count equals 0) match [$true {nothing}, $false {(NaturalNumber?) [$some (count minus 1)!]}]
+  (count equals 0) match [$true {nothing}, $false {(count minus 1)!}]
 }.
 
 # Puts places without a connection in a new pool.
@@ -589,17 +581,17 @@ shell {end session on SystemStream $stream} Nothing {
 }.
 
 # What work with a time limit gave, or that it was late.
-core {(Timed of (PostgresqlResult of (Type $valueType))) $timed within NaturalNumber $milliseconds} (PostgresqlResult of valueType) {
-  timed match [$finished {_}, $late {(PostgresqlProblem [$late milliseconds]) fails valueType}]
+core {(Result of (Result of (Type $valueType) or PostgresqlProblem) or TimeLimit) $timed within NaturalNumber $milliseconds} (Result of valueType or PostgresqlProblem) {
+  timed match [$succeeded {_}, $failed {failed with (PostgresqlProblem [$late milliseconds])}]
 }.
 
 # The outcome of a new connection of the system.
-core {result of (outcome of SystemStream) $opened} (PostgresqlResult of SystemStream) {
-  opened match [$failed {_ fails SystemStream}, $succeeded {(PostgresqlResult of SystemStream) [$succeeded _]}]
+core {result of (Result of SystemStream or SystemError) $opened} (Result of SystemStream or PostgresqlProblem) {
+  opened match [$failed {system failure _}, $succeeded {succeeded with _}]
 }.
 
-core {SystemStream $stream after login (PostgresqlResult of Nothing) $login} (PostgresqlResult of SystemStream) {
-  login match [$failed {_ fails SystemStream}, $succeeded {(PostgresqlResult of SystemStream) [$succeeded stream]}]
+core {SystemStream $stream after login (Result of Nothing or PostgresqlProblem) $login} (Result of SystemStream or PostgresqlProblem) {
+  login match [$failed {failed with _}, $succeeded {[$succeeded stream]}]
 }.
 
 # The request to encrypt a connection, which comes before every other message: its length and its code (SSLRequest).
@@ -612,15 +604,15 @@ core {problem of encryption answer (byte list) $answer} U8String? {
     $true {nothing},
     $false {
       (answer equals ((byte list) of [78])) match [
-        $true {(U8String?) [$some "The server does not encrypt connections, and the access asks for it."]},
-        $false {(U8String?) [$some "The answer to the request to encrypt the connection is not the one of a PostgreSQL server."]}
+        $true {"The server does not encrypt connections, and the access asks for it."},
+        $false {"The answer to the request to encrypt the connection is not the one of a PostgreSQL server."}
       ]
     }
   ]
 }.
 
 # What both sides agreed on, unless the key exchange used a group that the program does not accept.
-core {SystemEncryption $agreed accepted among (List of U8String) $groups} (PostgresqlResult of Nothing) {
+core {SystemEncryption $agreed accepted among (List of U8String) $groups} (Result of Nothing or PostgresqlProblem) {
   (agreed $group) match [$none {"without a name"}, $some {_}] → group.
   (((length of groups) equals 0) or (groups contains group)) match [
     $true {finished login},
@@ -633,23 +625,23 @@ core {SystemEncryption $agreed accepted among (List of U8String) $groups} (Postg
 }.
 
 # Encrypts a new connection as the access says, before anything of the program goes through it.
-shell {protect SystemStream $stream with PostgresqlAccess $access} (PostgresqlResult of Nothing) {
+shell {protect SystemStream $stream with PostgresqlAccess $access} (Result of Nothing or PostgresqlProblem) {
   (access $encryption) match [
     $none {finished login},
     $verified {
       _ → wanted.
       write (encryption request) to stream; match [
-        $failed {_ fails Nothing},
+        $failed {system failure _},
         $succeeded {
           bytes arriving at stream; match [
-            $invalid {_ fails Nothing},
-            $valid {
+            $failed {failed with _},
+            $succeeded {
               (problem of encryption answer _) match [
                 $some {login failure _},
                 $none {
                   encrypt stream for host (access $host) trusting (wanted $certificates); match [
-                    $invalid {_ fails Nothing},
-                    $valid {_ accepted among (wanted $groups)}
+                    $failed {system failure _},
+                    $succeeded {_ accepted among (wanted $groups)}
                   ]
                 }
               ]
@@ -661,22 +653,22 @@ shell {protect SystemStream $stream with PostgresqlAccess $access} (PostgresqlRe
   ]
 }.
 
-shell {start session on SystemStream $stream with PostgresqlAccess $access} (PostgresqlResult of Nothing) {
+shell {start session on SystemStream $stream with PostgresqlAccess $access} (Result of Nothing or PostgresqlProblem) {
   protect stream with access; match [
-    $failed {_ fails Nothing},
+    $failed {failed with _},
     $succeeded {log in on stream with access}
   ]
 }.
 
 # A connection to the first address of a host that answers, or the problem of the last one.
-shell {connection to U8String $host at (port number) $remotePort} (PostgresqlResult of SystemStream) {
+shell {connection to U8String $host at (port number) $remotePort} (Result of SystemStream or PostgresqlProblem) {
   ip addresses of host; match [
-    $invalid {_ fails SystemStream},
-    $valid {connection to one of _ at remotePort}
+    $failed {system failure _},
+    $succeeded {connection to one of _ at remotePort}
   ]
 }.
 
-shell {connection to one of (List of U8String) $addresses at (port number) $remotePort} (PostgresqlResult of SystemStream) {
+shell {connection to one of (List of U8String) $addresses at (port number) $remotePort} (Result of SystemStream or PostgresqlProblem) {
   (first of addresses) match [
     $none {no address},
     $some {
@@ -696,25 +688,25 @@ shell {connection to one of (List of U8String) $addresses at (port number) $remo
 
 core {(List of U8String) $addresses has more than one} Boolean {(length of addresses) greater than 1}.
 core {rest of (List of U8String) $addresses} (List of U8String) {addresses without first 1}.
-core {no address} (PostgresqlResult of SystemStream) {(PostgresqlProblem [$login "The host has no address."]) fails SystemStream}.
+core {no address} (Result of SystemStream or PostgresqlProblem) {failed with (PostgresqlProblem [$login "The host has no address."])}.
 
 # The milliseconds that each step before the first statement can take.
 core {time to connect with PostgresqlAccess $access} NaturalNumber {NaturalNumber of (access $connectLimit)}.
 
 # A new stream whose login ended well. It closes when the login fails, is late or is cancelled.
-shell {stream logged in with PostgresqlAccess $access} (PostgresqlResult of SystemStream) {
+shell {stream logged in with PostgresqlAccess $access} (Result of SystemStream or PostgresqlProblem) {
   (access $password) match [$none {}, $some {_ → password. hide password in error messages}].
   time to connect with access → limit.
-  (PostgresqlResult of SystemStream) result of (async {
+  result of (async {
     connection to (access $host) at (access $port)
   }) within limit milliseconds; _ within limit; match [
-    $failed {_ fails SystemStream},
+    $failed {failed with _},
     $succeeded {
       _ → stream.
       # The queue closes when the login ended well.
       queue Nothing → ready.
       try {
-        (PostgresqlResult of Nothing) result of (async {start session on stream with access}) within limit milliseconds; _ within limit → login.
+        result of (async {start session on stream with access}) within limit milliseconds; _ within limit → login.
         login match [$failed {nothing}, $succeeded {close ready}].
         stream after login login
       } finally {(ready is closed) match [$true {nothing}, $false {leave stream}]}
@@ -723,13 +715,13 @@ shell {stream logged in with PostgresqlAccess $access} (PostgresqlResult of Syst
 }.
 
 # The connection of a place when the server still answers on it, or a new one.
-shell {stream in PooledPlace? $place or logged in with PostgresqlAccess $access} (PostgresqlResult of SystemStream) {
+shell {stream in PooledPlace? $place or logged in with PostgresqlAccess $access} (Result of SystemStream or PostgresqlProblem) {
   time to connect with access → limit.
   (stream in place) match [
     $none {stream logged in with access},
     $some {
       _ → stream.
-      (PostgresqlResult of ServerAnswer) result of (async {
+      result of (async {
         ask stream with (message 83 with []) until ["Z"] about (nothing)
       }) within limit milliseconds; _ within limit; match [
         $succeeded {stream after login (finished login)},

@@ -8,11 +8,11 @@ Struct [$server U8String, $port (port number), $earlyPort (port number), $author
 
 core {port in U8String $text} (port number) {((port number) of (NaturalNumber from text)!)!}.
 
-core {relays in (List of U8String) $arguments} (Validated of Relays) {
+core {relays in (List of U8String) $arguments} (Result of Relays) {
   ((length of arguments) equals 4) match [
-    $false {(Validated of Relays) [$invalid (ValidationError [$message "Give the server, two ports and a file."])]},
+    $false {[$failed (ValidationError [$message "Give the server, two ports and a file."])]},
     $true {
-      (Validated of Relays) [$valid (Relays [
+      [$succeeded (Relays [
         $server (arguments at 0),
         $port (port in (arguments at 1)),
         $earlyPort (port in (arguments at 2)),
@@ -22,7 +22,7 @@ core {relays in (List of U8String) $arguments} (Validated of Relays) {
   ]
 }.
 
-input {given relays} (Validated of Relays) {program arguments; relays in _}.
+input {given relays} (Result of Relays) {program arguments; relays in _}.
 
 core {
   access to host U8String $host through (port number) $relayPort trusting FilePath? $authority in groups (List of U8String) $groups
@@ -33,7 +33,7 @@ core {
   ]
 }.
 
-core {trusted FilePath $authority} FilePath? {(FilePath?) [$some authority]}.
+core {trusted FilePath $authority} FilePath? {authority}.
 core {nobody} FilePath? {nothing}.
 
 shell {report PostgresqlAccess $access} Nothing {
@@ -42,8 +42,8 @@ shell {report PostgresqlAccess $access} Nothing {
 
 shell {main} Nothing {
   given relays; match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       _ → relays.
       trusted (relays $authority) → authority.
       report (access to host "localhost" through (relays $port) trusting authority in groups []).
@@ -51,7 +51,7 @@ shell {main} Nothing {
       report (access to host "localhost" through (relays $port) trusting authority in groups ["secp521r1"]).
       # The certificate is not for this name of the same machine, or nobody that the system trusts signed it.
       report (access to host "127.0.0.1" through (relays $port) trusting authority in groups []).
-      report (access to host "localhost" through (relays $port) trusting (nobody) in groups []).
+      report (access to host "localhost" through (relays $port) trusting nobody in groups []).
       report (access to host "localhost" through (relays $earlyPort) trusting authority in groups []).
       # The test server does not encrypt.
       report (access to host (relays $server) through 5432 trusting authority in groups []).

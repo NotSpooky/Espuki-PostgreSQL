@@ -1,26 +1,26 @@
 # What the tests that use a server share: its IP address, which is the first program argument, and the access to it.
 import "../postgresql.espuki".
 
-core {address in (List of U8String) $arguments} (Validated of U8String) {
+core {address in (List of U8String) $arguments} (Result of U8String) {
   (first of arguments) match [
-    $none {(Validated of U8String) [$invalid (ValidationError [$message "Give the IP address of the test server."])]},
-    $some {(Validated of U8String) [$valid _]}
+    $none {[$failed (ValidationError [$message "Give the IP address of the test server."])]},
+    $some {[$succeeded _]}
   ]
 }.
 
-input {server address} (Validated of U8String) {program arguments; address in _}.
+input {server address} (Result of U8String) {program arguments; address in _}.
 
-core {password U8String $text} U8String? {(U8String?) [$some text]}.
+core {password U8String $text} U8String? {text}.
 
 # The access to the test server, whose password protects nothing, with a short limit for statements.
 core {test access at U8String $address} PostgresqlAccess {
   (access to "postgres" as "postgres" at address) with [
-    $encryption (PostgresqlEncryption [$none (nothing)]),
+    $encryption (PostgresqlEncryption [$none nothing]),
     $password (password "only-for-tests"),
     $limit 2000
   ]
 }.
 
-core {shown (PostgresqlResult of NaturalNumber) $result} TerminalText {
+core {shown (Result of NaturalNumber or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [$failed {message of _}, $succeeded {U8String of _}])
 }.

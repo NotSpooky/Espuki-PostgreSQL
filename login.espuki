@@ -31,7 +31,7 @@ core {attribute U8String $name of U8String $message} U8String? {
   name joined with "=" → opening.
   (first of ((message split by ",") keep {_ starts with opening})) match [
     $none {nothing},
-    $some {(U8String?) [$some (U8String of (((List of Char) of _) without first (length of opening)))]}
+    $some {(U8String of (((List of Char) of _) without first (length of opening)))}
   ]
 }.
 

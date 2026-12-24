@@ -9,12 +9,12 @@ core {report of Exception $exception} TerminalText {
   TerminalText of (["An exception went through the transaction: ", exception $message] separated by "")
 }.
 
-core {no value} (PostgresqlResult of NaturalNumber) {(PostgresqlResult of NaturalNumber) [$succeeded 0]}.
-core {refusal} (PostgresqlResult of NaturalNumber) {
-  (PostgresqlResult of NaturalNumber) [$failed (PostgresqlProblem [$undone "It did not want these changes."])]
+core {no value} (Result of NaturalNumber or PostgresqlProblem) {[$succeeded 0]}.
+core {refusal} (Result of NaturalNumber or PostgresqlProblem) {
+  [$failed (PostgresqlProblem [$undone "It did not want these changes."])]
 }.
 
-core {count in (PostgresqlResult of (List of Count)) $result} TerminalText {
+core {count in (Result of (List of Count) or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [
     $failed {message of _},
     $succeeded {((_ map {U8String of (_ $total)}) separated by ", ") joined with " notes"}
@@ -27,15 +27,15 @@ shell {count notes on PostgresqlConnection $database} Nothing {
 
 core {new note U8String $text} Statement {statement "insert into notes values ($text)" with [$text text]}.
 
-shell {add U8String $text on PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+shell {add U8String $text on PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   execute (new note text) on database
 }.
 
-core {ending of (Timed of (PostgresqlResult of NaturalNumber)) $timed} TerminalText {
-  timed match [$finished {shown _}, $late {TerminalText of "The program cancelled the statement."}]
+core {ending of (Result of (Result of NaturalNumber or PostgresqlProblem) or TimeLimit) $timed} TerminalText {
+  timed match [$succeeded {shown _}, $failed {TerminalText of "The program cancelled the statement."}]
 }.
 
-shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+shell {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   execute (statement "create temporary table notes (text text not null)") on database; shown _; print _.
   transaction on database for NaturalNumber run {_ → work. add "kept" on work}; shown _; print _.
   count notes on database.
@@ -61,12 +61,12 @@ shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
 
 shell {main} Nothing {
   server address; match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       _ → address.
       with postgresql (test access at address) for NaturalNumber run {_ → database. use database}; shown _; print _.
       # A cancelled statement does not hold up the program, and its connection closes.
-      (PostgresqlResult of NaturalNumber) result of (async {
+      result of (async {
         with postgresql (test access at address) for NaturalNumber run {
           _ → database.
           execute (statement "select pg_sleep(1.5)") on database

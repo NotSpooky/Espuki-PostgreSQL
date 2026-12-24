@@ -113,7 +113,7 @@ core {end of text in (byte list) $bytes from NaturalNumber $position} NaturalNum
     $false {nothing},
     $true {
       ((bytes at position) equals 0) match [
-        $true {(NaturalNumber?) [$some position]},
+        $true {position},
         $false {end of text in bytes from (position plus 1)!}
       ]
     }
@@ -134,7 +134,7 @@ core {
   NaturalNumber $count column names in (byte list) $content from NaturalNumber $position after (List of U8String) $before
 } (List of U8String)? {
   (count equals 0) match [
-    $true {((List of U8String)?) [$some before]},
+    $true {before},
     $false {
       (end of text in content from position) match [
         $none {nothing},
@@ -167,7 +167,7 @@ core {
   NaturalNumber $count row values in (byte list) $content from NaturalNumber $position after (List of (U8String?)) $before
 } (List of (U8String?))? {
   (count equals 0) match [
-    $true {((List of (U8String?))?) [$some before]},
+    $true {before},
     $false {
       (position plus 4)! → start.
       (start greater than (length of content)) match [

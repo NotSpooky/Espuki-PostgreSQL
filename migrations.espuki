@@ -19,6 +19,7 @@ import "encodings".
 import "exchange.espuki".
 import "hashes".
 import "postgresql.espuki".
+import "results".
 import "streams".
 import "values.espuki".
 
@@ -43,14 +44,14 @@ Sum [$applied Nothing, $started NumberedMigration, $complete Nothing] → Migrat
 
 core {migration U8String $name of (List of Statement) $statements} Migration {
   assert ((length of statements) greater than 0) because "A migration has at least one statement.".
-  Migration [$name name, $statements statements, $inTransaction (true)]
+  Migration [$name name, $statements statements, $inTransaction true]
 }.
 
 # A migration whose only statement cannot run in a transaction. When the server refuses the statement, the migration can run
 # again, but some statements leave something: an index that `create index concurrently` could not finish stays as an
 # invalid one, which must be dropped first.
 core {migration U8String $name outside a transaction of Statement $statement} Migration {
-  Migration [$name name, $statements [statement], $inTransaction (false)]
+  Migration [$name name, $statements [statement], $inTransaction false]
 }.
 
 # The hash of the statements of a migration, each one with the count of its bytes, so two different lists never give
@@ -107,7 +108,7 @@ core {next of (List of Migration) $migrations after (List of AppliedMigration) $
             },
             $none {
               (count equals (length of migrations)) match [
-                $true {MigrationStep [$complete (nothing)]},
+                $true {MigrationStep [$complete nothing]},
                 $false {MigrationStep [$apply (NumberedMigration [$number (count plus 1)!, $migration (migrations at count)])]}
               ]
             }
@@ -134,14 +135,14 @@ core {removal of the record of NumberedMigration $step} Statement {
   statement "delete from espuki_migrations where number = $number and not complete" with [$number (step $number)]
 }.
 
-core {progress MigrationProgress $progress} (PostgresqlResult of MigrationProgress) {
-  (PostgresqlResult of MigrationProgress) [$succeeded progress]
+core {progress MigrationProgress $progress} (Result of MigrationProgress or PostgresqlProblem) {
+  [$succeeded progress]
 }.
 
 # What a transaction did after it wrote the record of a migration.
 core {progress after NumberedMigration $step} MigrationProgress {
   ((step $migration) $inTransaction) match [
-    $true {MigrationProgress [$applied (nothing)]},
+    $true {MigrationProgress [$applied nothing]},
     $false {MigrationProgress [$started step]}
   ]
 }.
@@ -152,19 +153,19 @@ core {statements beside the record of NumberedMigration $step} (List of Statemen
   (migration $inTransaction) match [$true {migration $statements}, $false {(List of Statement) of []}]
 }.
 
-core {NaturalNumber $count result} (PostgresqlResult of NaturalNumber) {(PostgresqlResult of NaturalNumber) [$succeeded count]}.
+core {NaturalNumber $count result} (Result of NaturalNumber or PostgresqlProblem) {[$succeeded count]}.
 
-core {Type $valueType refused because U8String $reason} (PostgresqlResult of valueType) {
-  (PostgresqlResult of valueType) [$failed (PostgresqlProblem [$migration reason])]
+core {Type $valueType refused because U8String $reason} (Result of valueType or PostgresqlProblem) {
+  [$failed (PostgresqlProblem [$migration reason])]
 }.
 
 # Runs some statements one after another until one fails.
-shell {run all of (List of Statement) $statements on PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+shell {run all of (List of Statement) $statements on PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   (first of statements) match [
     $none {0 result},
     $some {
       execute _ on database; match [
-        $failed {_ fails NaturalNumber},
+        $failed {failed with _},
         $succeeded {run all of (statements after the first) on database}
       ]
     }
@@ -182,25 +183,25 @@ core {preparation} (List of Statement) {[
 core {applied migrations} Statement {statement "select number, name, content, complete from espuki_migrations order by number"}.
 
 # Applies the next migration of a list in a transaction, or writes that it starts when it cannot run in one.
-shell {take the next of (List of Migration) $migrations on PostgresqlConnection $database} (PostgresqlResult of MigrationProgress) {
+shell {take the next of (List of Migration) $migrations on PostgresqlConnection $database} (Result of MigrationProgress or PostgresqlProblem) {
   transaction on database for MigrationProgress run {
     _ → work.
-    run all of (preparation) on work; match [
-      $failed {_ fails MigrationProgress},
+    run all of preparation on work; match [
+      $failed {failed with _},
       $succeeded {
         read AppliedMigration rows of (applied migrations) from work; match [
-          $failed {_ fails MigrationProgress},
+          $failed {failed with _},
           $succeeded {
             (next of migrations after _) match [
-              $complete {progress (MigrationProgress [$complete (nothing)])},
+              $complete {progress (MigrationProgress [$complete nothing])},
               $different {MigrationProgress refused because _},
               $apply {
                 _ → step.
                 run all of (statements beside the record of step) on work; match [
-                  $failed {_ fails MigrationProgress},
+                  $failed {failed with _},
                   $succeeded {
                     execute (record of step) on work; match [
-                      $failed {_ fails MigrationProgress},
+                      $failed {failed with _},
                       $succeeded {progress (progress after step)}
                     ]
                   }
@@ -216,7 +217,7 @@ shell {take the next of (List of Migration) $migrations on PostgresqlConnection 
 
 # Runs a migration outside a transaction after its record says that it started. A refused statement did not end, so its record
 # goes away and the migration can run again. After another problem, nobody knows what the server did, and the record stays.
-shell {finish NumberedMigration $step on PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+shell {finish NumberedMigration $step on PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   run all of ((step $migration) $statements) on database; match [
     $succeeded {execute (completion of step) on database},
     $failed {
@@ -224,9 +225,9 @@ shell {finish NumberedMigration $step on PostgresqlConnection $database} (Postgr
       (problem is of a refused statement) match [
         $true {
           # The problem of the migration says more than a problem of this statement, which leaves the record as it is.
-          execute (removal of the record of step) on database; match [$failed {problem fails NaturalNumber}, $succeeded {problem fails NaturalNumber}]
+          execute (removal of the record of step) on database; match [$failed {failed with problem}, $succeeded {failed with problem}]
         },
-        $false {problem fails NaturalNumber}
+        $false {failed with problem}
       ]
     }
   ]
@@ -250,23 +251,23 @@ core {PostgresqlProblem $problem is of a refused statement} Boolean {
 
 # Applies the migrations that a database does not have, in order, and gives how many it applied. When one fails, the ones
 # before it stay.
-shell {migrate PostgresqlConnection $database with (List of Migration) $migrations} (PostgresqlResult of NaturalNumber) {
+shell {migrate PostgresqlConnection $database with (List of Migration) $migrations} (Result of NaturalNumber or PostgresqlProblem) {
   migrate database with migrations after 0
 }.
 
 # Applies migrations after some that this call already applied.
 shell {
   migrate PostgresqlConnection $database with (List of Migration) $migrations after NaturalNumber $count
-} (PostgresqlResult of NaturalNumber) {
+} (Result of NaturalNumber or PostgresqlProblem) {
   take the next of migrations on database; match [
-    $failed {_ fails NaturalNumber},
+    $failed {failed with _},
     $succeeded {
       _ match [
         $complete {count result},
         $applied {migrate database with migrations after (one more than count)},
         $started {
           finish _ on database; match [
-            $failed {_ fails NaturalNumber},
+            $failed {failed with _},
             $succeeded {migrate database with migrations after (one more than count)}
           ]
         }

@@ -4,6 +4,7 @@ import "exchange.espuki".
 import "postgresql.espuki".
 import "protocol.espuki".
 import "queries.espuki" only [{Table of _}, {column named _}, {Query on _ giving _}, {statement of _}].
+import "results".
 import "streams".
 import "time".
 import "types".
@@ -42,16 +43,16 @@ core {NaturalNumber $count and (List of (Type $rowType)) $rows} NaturalNumber {(
 core {ServerAnswer $answer waits for data} Boolean {(answer $messages) end with ["G"]}.
 
 # The result of a write as the one of an operation.
-core {result of sending (outcome of Nothing) $given} (PostgresqlResult of Nothing) {
-  given match [$failed {_ fails Nothing}, $succeeded {finished login}]
+core {result of sending (Result of Nothing or SystemError) $given} (Result of Nothing or PostgresqlProblem) {
+  given match [$failed {system failure _}, $succeeded {finished login}]
 }.
 
-core {(PostgresqlResult of StatementAnswer) $result ends the copy} (PostgresqlResult of NaturalNumber) {
-  result match [$failed {_ fails NaturalNumber}, $succeeded {count in _}]
+core {(Result of StatementAnswer or PostgresqlProblem) $result ends the copy} (Result of NaturalNumber or PostgresqlProblem) {
+  result match [$failed {failed with _}, $succeeded {count in _}]
 }.
 
-core {answer in (PostgresqlResult of ServerAnswer) $result} (PostgresqlResult of StatementAnswer) {
-  result match [$failed {_ fails StatementAnswer}, $succeeded {statement answer in _}]
+core {answer in (Result of ServerAnswer or PostgresqlProblem) $result} (Result of StatementAnswer or PostgresqlProblem) {
+  result match [$failed {failed with _}, $succeeded {statement answer in _}]
 }.
 
 # Adds many rows to a table with one `copy`. The block gives the next rows for the count of the ones before them, and an
@@ -60,25 +61,25 @@ core {answer in (PostgresqlResult of ServerAnswer) $result} (PostgresqlResult of
 shell {
   copy into (Table of (Type $rowType)) $table on PostgresqlConnection $database each
   (ShellBlock [$input NaturalNumber, $result (List of rowType)]) $next
-} (PostgresqlResult of NaturalNumber) {
+} (Result of NaturalNumber or PostgresqlProblem) {
   database $stream → stream.
   wait for (database $limit) → limit.
   # The queue closes when the server ended the copy.
   queue Nothing → complete.
   try {
-    (PostgresqlResult of ServerAnswer) result of (async {
+    result of (async {
       ask stream with (statement messages ((copy statement for table) $text) with []) until ["Z", "G"] about (text of (copy statement for table))
     }) within limit milliseconds; _ within limit; match [
       $failed {
         _ → problem.
-        ((problem fails ServerAnswer) keeps the connection) match [$true {close complete}, $false {nothing}].
-        problem fails NaturalNumber
+        ((failed with problem) keeps the connection) match [$true {close complete}, $false {nothing}].
+        failed with problem
       },
       $succeeded {
         send rows of rowType after 0 to stream within limit each {next of _}; match [
-          $failed {_ fails NaturalNumber},
+          $failed {failed with _},
           $succeeded {
-            (PostgresqlResult of ServerAnswer) result of (async {
+            result of (async {
               ask stream with (copy end) until ["Z"] about (text of (copy statement for table))
             }) within limit milliseconds; _ within limit → result.
             (result keeps the connection) match [$true {close complete}, $false {nothing}].
@@ -95,16 +96,16 @@ shell {
 shell {
   send rows of Type $rowType after NaturalNumber $count to SystemStream $stream within NaturalNumber $limit each
   (ShellBlock [$input NaturalNumber, $result (List of rowType)]) $next
-} (PostgresqlResult of Nothing) {
+} (Result of Nothing or PostgresqlProblem) {
   next of count → rows.
   (no more rows) match [
     $true {finished login},
     $false {
-      (outcome of Nothing) result of (async {write (copy message of rows) to stream}) within limit milliseconds; match [
-        $late {late copy after limit},
-        $finished {
+      result of (async {write (copy message of rows) to stream}) within limit milliseconds; match [
+        $failed {late copy after limit},
+        $succeeded {
           (result of sending _) match [
-            $failed {_ fails Nothing},
+            $failed {failed with _},
             $succeeded {send rows of rowType after (count and rows) to stream within limit each next}
           ]
         }
@@ -113,12 +114,12 @@ shell {
   ]
 }.
 
-core {late copy after NaturalNumber $milliseconds} (PostgresqlResult of Nothing) {(PostgresqlProblem [$late milliseconds]) fails Nothing}.
+core {late copy after NaturalNumber $milliseconds} (Result of Nothing or PostgresqlProblem) {failed with (PostgresqlProblem [$late milliseconds])}.
 
 # Adds the rows of a list to a table with one `copy`, faster than `insertion of _ in _` for many rows.
 shell {
   copy (List of (Type $rowType)) $rows into (Table of rowType) $table on PostgresqlConnection $database
-} (PostgresqlResult of NaturalNumber) {
+} (Result of NaturalNumber or PostgresqlProblem) {
   copy into table on database each {part of rows after _}
 }.
 
@@ -138,18 +139,18 @@ core {fetch NaturalNumber $size rows} Statement {
   Statement [$text (["fetch ", U8String of size, " from espuki_rows"] separated by ""), $values []]
 }.
 
-core {NaturalNumber $count rows read} (PostgresqlResult of NaturalNumber) {(PostgresqlResult of NaturalNumber) [$succeeded count]}.
+core {NaturalNumber $count rows read} (Result of NaturalNumber or PostgresqlProblem) {[$succeeded count]}.
 
 # Reads the rows of a query in parts of at most `size` rows, in one transaction, and runs a block with each part. Gives how many
 # rows it read.
 shell {
   read (Query on (Type $source) giving (Type $rowType)) $query from PostgresqlConnection $database in parts of (Bounded [$minimum 1, $maximum 1_000_000]) $size
   each (ShellBlock [$input (List of rowType), $result Nothing]) $work
-} (PostgresqlResult of NaturalNumber) {
+} (Result of NaturalNumber or PostgresqlProblem) {
   transaction on database for NaturalNumber run {
     _ → reading.
     execute (cursor for query) on reading; match [
-      $failed {_ fails NaturalNumber},
+      $failed {failed with _},
       $succeeded {read the parts of rowType after 0 from reading with (fetch statement of size) each work}
     ]
   }
@@ -161,9 +162,9 @@ core {fetch statement of (Bounded [$minimum 1, $maximum 1_000_000]) $size} State
 shell {
   read the parts of Type $rowType after NaturalNumber $count from PostgresqlConnection $database with Statement $next each
   (ShellBlock [$input (List of rowType), $result Nothing]) $work
-} (PostgresqlResult of NaturalNumber) {
+} (Result of NaturalNumber or PostgresqlProblem) {
   read rowType rows of next from database; match [
-    $failed {_ fails NaturalNumber},
+    $failed {failed with _},
     $succeeded {
       _ → rows.
       (no more rows) match [

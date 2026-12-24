@@ -30,7 +30,7 @@ core {StatementReading $reading after code Char $character} StatementReading {
     $false {
       ((character equals "'") or (character equals "\"")) match [
         $true {Place [$quoted character]},
-        $false {Place [$code (nothing)]}
+        $false {Place [$code nothing]}
       ] → place.
       reading with [$characters ((reading $characters) followed by [character]), $place place]
     }
@@ -39,7 +39,7 @@ core {StatementReading $reading after code Char $character} StatementReading {
 
 # The place of a text in a list, if it is there.
 core {place of U8String $sought in (List of U8String) $texts} NaturalNumber? {
-  (texts numbered) keep {(_ $item) equals sought}; first of _; match [$none {nothing}, $some {(NaturalNumber?) [$some (_ $index)]}]
+  (texts numbered) keep {(_ $item) equals sought}; first of _; match [$none {nothing}, $some {(_ $index)}]
 }.
 
 # A reading after the name of a value ends. A `$` without a name stays as it is.
@@ -67,7 +67,7 @@ core {StatementReading $reading after Char $character} StatementReading {
     $code {reading after code character},
     $quoted {
       _ → quote.
-      (character equals quote) match [$true {Place [$code (nothing)]}, $false {reading $place}] → place.
+      (character equals quote) match [$true {Place [$code nothing]}, $false {reading $place}] → place.
       reading with [$characters ((reading $characters) followed by [character]), $place place]
     },
     $named {
@@ -94,7 +94,7 @@ core {StatementReading $reading after Char $character} StatementReading {
       (text $last) followed by [character] → longer.
       ((length of longer) greater than (length of delimiter)) match [$true {longer without first 1}, $false {longer}] → last.
       (last equals delimiter) match [
-        $true {Place [$code (nothing)]},
+        $true {Place [$code nothing]},
         $false {Place [$delimited [$delimiter delimiter, $last last]]}
       ] → place.
       reading with [$characters ((reading $characters) followed by [character]), $place place]
@@ -105,7 +105,7 @@ core {StatementReading $reading after Char $character} StatementReading {
 # The text of a statement with numbers in the places of the names, such as `$minimumAge`. Everything between quotes, or
 # between delimiters such as `$$`, stays as it is.
 core {numbered text of U8String $text} NumberedText {
-  StatementReading [$characters [], $names [], $place (Place [$code (nothing)])] → start.
+  StatementReading [$characters [], $names [], $place (Place [$code nothing])] → start.
   ((List of Char) of text) fold from start {(_ $accumulated) after (_ $item)} → almost.
   (almost $place) match [$code {almost}, $quoted {almost}, $named {almost after the name _}, $delimited {almost}] → reading.
   NumberedText [$text (U8String of (reading $characters)), $names (reading $names)]
@@ -126,15 +126,15 @@ core {column kind of struct Type $valueType} ColumnKind {
   ]
 }.
 
-core {unsupported column} ColumnKind {ColumnKind [$unsupported (nothing)]}.
+core {unsupported column} ColumnKind {ColumnKind [$unsupported nothing]}.
 
 core {column kind of Type $valueType} ColumnKind {
   (structure of valueType) match [
     $optional {ColumnKind [$optional _]},
-    $bounded {ColumnKind [$bounded (nothing)]},
+    $bounded {ColumnKind [$bounded nothing]},
     $other {
       ([U8String, Integer, NaturalNumber, LargeInteger, Float64] contains valueType) match [
-        $true {ColumnKind [$plain (nothing)]},
+        $true {ColumnKind [$plain nothing]},
         $false {unsupported column}
       ]
     },
@@ -145,7 +145,7 @@ core {column kind of Type $valueType} ColumnKind {
     $deferred {unsupported column},
     $queue {unsupported column},
     $struct {column kind of struct valueType},
-    $sum {(valueType equals Boolean) match [$true {ColumnKind [$plain (nothing)]}, $false {unsupported column}]}
+    $sum {(valueType equals Boolean) match [$true {ColumnKind [$plain nothing]}, $false {unsupported column}]}
   ]
 }.
 
@@ -157,12 +157,12 @@ core {sent (Type $valueType) $value} U8String? {
     $optional {value match [$none {nothing}, $some {sent _}]},
     $plain {
       (valueType equals Boolean) match [
-        $true {value match [$true {(U8String?) [$some "true"]}, $false {(U8String?) [$some "false"]}]},
-        $false {(U8String?) [$some (U8String of value)]}
+        $true {value match [$true {"true"}, $false {"false"}]},
+        $false {(U8String of value)}
       ]
     },
-    $decimal {(U8String?) [$some (text of value)]},
-    $bounded {(U8String?) [$some (U8String of value)]}
+    $decimal {(text of value)},
+    $bounded {(U8String of value)}
   ]
 }.
 
@@ -171,11 +171,11 @@ core {Cell of Type $valueType} Type {Sum [$fits valueType, $unfit Nothing]}.
 
 # A value that may be missing as a cell.
 core {(Type $valueType)? $value as a cell} (Cell of valueType) {
-  value match [$none {(Cell of valueType) [$unfit (nothing)]}, $some {(Cell of valueType) [$fits _]}]
+  value match [$none {(Cell of valueType) [$unfit nothing]}, $some {(Cell of valueType) [$fits _]}]
 }.
 
 # The value in a cell that has one. The position 0 of an empty list fails its assertion.
-core {value in (Cell of (Type $valueType)) $cell} (valueType) {
+core {value in (Cell of (Type $valueType)) $cell} valueType {
   (cell match [$fits {(List of valueType) of [_]}, $unfit {(List of valueType) of []}]) at 0
 }.
 
@@ -183,15 +183,15 @@ core {value in (Cell of (Type $valueType)) $cell} (valueType) {
 core {cell of Type $valueType from U8String? $written} (Cell of valueType) {
   assert (not ((column kind of valueType) equals (unsupported column))) because "A field of a row is a text, a Boolean, a number or an optional one of them.".
   (column kind of valueType) match [
-    $unsupported {(Cell of valueType) [$unfit (nothing)]},
+    $unsupported {(Cell of valueType) [$unfit nothing]},
     $optional {
       _ → innerType.
       written match [
-        $none {(Cell of valueType) [$fits (nothing)]},
+        $none {(Cell of valueType) [$fits nothing]},
         $some {
           (cell of innerType from written) match [
-            $unfit {(Cell of valueType) [$unfit (nothing)]},
-            $fits {(Cell of valueType) [$fits ((valueType) [$some _])]}
+            $unfit {(Cell of valueType) [$unfit nothing]},
+            $fits {(Cell of valueType) [$fits (valueType [$some _])]}
           ]
         }
       ]
@@ -199,26 +199,26 @@ core {cell of Type $valueType from U8String? $written} (Cell of valueType) {
     $decimal {
       _ → places.
       written match [
-        $none {(Cell of valueType) [$unfit (nothing)]},
+        $none {(Cell of valueType) [$unfit nothing]},
         $some {
           (decimal from _ with places places) match [
-            $invalid {(Cell of valueType) [$unfit (nothing)]},
-            $valid {(Cell of valueType) [$fits _]}
+            $failed {(Cell of valueType) [$unfit nothing]},
+            $succeeded {(Cell of valueType) [$fits _]}
           ]
         }
       ]
     },
     $bounded {
       written match [
-        $none {(Cell of valueType) [$unfit (nothing)]},
+        $none {(Cell of valueType) [$unfit nothing]},
         $some {
           (LargeInteger from _) match [
-            $none {(Cell of valueType) [$unfit (nothing)]},
+            $none {(Cell of valueType) [$unfit nothing]},
             $some {
-              ((valueType) of _) match [
+              (valueType of _) match [
                 $value {(Cell of valueType) [$fits _]},
-                $overflow {(Cell of valueType) [$unfit (nothing)]},
-                $underflow {(Cell of valueType) [$unfit (nothing)]}
+                $overflow {(Cell of valueType) [$unfit nothing]},
+                $underflow {(Cell of valueType) [$unfit nothing]}
               ]
             }
           ]
@@ -227,7 +227,7 @@ core {cell of Type $valueType from U8String? $written} (Cell of valueType) {
     },
     $plain {
       written match [
-        $none {(Cell of valueType) [$unfit (nothing)]},
+        $none {(Cell of valueType) [$unfit nothing]},
         $some {
           _ → text.
           (valueType equals U8String) match [
@@ -236,8 +236,8 @@ core {cell of Type $valueType from U8String? $written} (Cell of valueType) {
               (valueType equals Boolean) match [
                 $true {
                   (text equals "t") match [
-                    $true {(Cell of valueType) [$fits (true)]},
-                    $false {(text equals "f") match [$true {(Cell of valueType) [$fits (false)]}, $false {(Cell of valueType) [$unfit (nothing)]}]}
+                    $true {(Cell of valueType) [$fits true]},
+                    $false {(text equals "f") match [$true {(Cell of valueType) [$fits false]}, $false {(Cell of valueType) [$unfit nothing]}]}
                   ]
                 },
                 $false {(valueType from text) as a cell}
@@ -280,8 +280,8 @@ core {columns that do not fit Type $rowType in (List of (U8String?)) $values} (L
 }.
 
 # A row as a struct. The values have the order of the fields.
-core {row of Type $rowType from (List of (U8String?)) $values} (rowType) {
-  (rowType) (((fields of rowType)! numbered) map {
+core {row of Type $rowType from (List of (U8String?)) $values} rowType {
+  rowType (((fields of rowType)! numbered) map {
     _ → position.
     position $item → member.
     (member $name) (value in (cell of (member $type) from (values at (position $index))))

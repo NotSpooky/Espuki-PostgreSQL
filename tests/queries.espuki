@@ -14,26 +14,26 @@ core {shown Statement $statement} TerminalText {
 }.
 
 core {best players from Float64 $lowest named U8String $name} (Query on Player giving Player) {
-  all of (players); where {_ → player. ((player $score) at least ((Float64?) [$some lowest])) or ((player $fullName) is name)}; ordered down by $score; ordered by $id
+  all of (players); where {_ → player. ((player $score) at least lowest) or ((player $fullName) is name)}; ordered down by $score; ordered by $id
 }.
 
 core {names from Float64 $lowest} (Query on Player giving (fields [$id, $fullName] of Player)) {
   best players from lowest named "Bo"; where {not ((_ $active) is (false))}; select [$id, $fullName]; first 2 rows; _ after 1 rows
 }.
 
-core {without score} (Query on Player giving Player) {all of (players); where {(_ $score) is (nothing)}}.
+core {without score} (Query on Player giving Player) {all of (players); where {(_ $score) is nothing}}.
 
 core {some players} (List of Player) {[
-  Player [$id 1, $fullName "Ada \"the\" 'first'", $score ((Float64?) [$some 9.5]), $active (true)],
-  Player [$id 2, $fullName "Bo", $score (nothing), $active (true)],
-  Player [$id 3, $fullName "Cy; drop table players", $score ((Float64?) [$some 7.25]), $active (true)],
-  Player [$id 4, $fullName "Di", $score ((Float64?) [$some 9.5]), $active (false)]
+  Player [$id 1, $fullName "Ada \"the\" 'first'", $score (9.5), $active true],
+  Player [$id 2, $fullName "Bo", $score nothing, $active true],
+  Player [$id 3, $fullName "Cy; drop table players", $score (7.25), $active true],
+  Player [$id 4, $fullName "Di", $score (9.5), $active false]
 ]}.
 
-core {listed (PostgresqlResult of (List of Player)) $result} TerminalText {
+core {listed (Result of (List of Player) or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [$failed {message of _}, $succeeded {(_ map {_ $fullName}) separated by ", "}])
 }.
-core {listed (PostgresqlResult of (List of (fields [$id, $fullName] of Player))) $result} TerminalText {
+core {listed (Result of (List of (fields [$id, $fullName] of Player)) or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [
     $failed {message of _},
     $succeeded {(_ map {_ → row. [U8String of (row $id), row $fullName] separated by " "}) separated by ", "}
@@ -48,33 +48,33 @@ core {other players} (Table of OtherPlayer) {table "pg_temp.players" of OtherPla
 core {samples} (Table of Sample) {table "pg_temp.samples" of Sample}.
 core {other samples} (Table of OtherSample) {table "pg_temp.samples" of OtherSample}.
 core {missing} (Table of Player) {table "pg_temp.nobody" of Player}.
-core {comparison (PostgresqlResult of Nothing) $result} TerminalText {
+core {comparison (Result of Nothing or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [$failed {message of _}, $succeeded {"The table and the type agree."}])
 }.
 
 shell {compare tables with PostgresqlConnection $database} Nothing {
   execute (statement "create temporary table samples (whole int4 not null, small int2 not null, price numeric(9, 2) not null, ratio numeric not null, note varchar(20), placed date not null)") on database; shown _; print _.
-  compare (samples) with database; comparison _; print _.
+  compare samples with database; comparison _; print _.
   compare (other samples) with database; comparison _; print _.
-  compare (players) with database; comparison _; print _.
+  compare players with database; comparison _; print _.
   compare (other players) with database; comparison _; print _.
-  compare (missing) with database; comparison _; print _.
+  compare missing with database; comparison _; print _.
   execute (statement "insert into samples values (1, 2, 3.5, 4, null, '2026-01-31')") on database; shown _; print _.
-  rows of (all of (samples)) from database; samples in _; print _
+  rows of (all of samples) from database; samples in _; print _
 }.
-core {samples in (PostgresqlResult of (List of Sample)) $result} TerminalText {
+core {samples in (Result of (List of Sample) or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [$failed {message of _}, $succeeded {(_ map {[text of (_ $price), U8String of (_ $ratio), _ $placed] separated by ","}) separated by ";"}])
 }.
 
-shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+shell {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   execute (statement "create temporary table players (id bigint, full_name text, score float8, active boolean)") on database; shown _; print _.
-  execute (insertion of (some players) in (players)) on database; shown _; print _.
+  execute (insertion of (some players) in players) on database; shown _; print _.
   rows of (best players from 8.0 named "Bo") from database; listed _; print _.
   rows of (names from 1.0) from database; listed _; print _.
   rows of (without score) from database; listed _; print _.
-  execute (change of [$fullName "Dora", $active (true)] in (players) where {(_ $id) is 4}) on database; shown _; print _.
-  execute (removal from (players) where {(_ $score) less than ((Float64?) [$some 8.0])}) on database; shown _; print _.
-  rows of (all of (players); ordered by $id) from database; listed _; print _.
+  execute (change of [$fullName "Dora", $active true] in players where {(_ $id) is 4}) on database; shown _; print _.
+  execute (removal from players where {(_ $score) less than (8.0)}) on database; shown _; print _.
+  rows of (all of players; ordered by $id) from database; listed _; print _.
   compare tables with database.
   execute (statement "drop table pg_temp.players") on database
 }.
@@ -84,8 +84,8 @@ shell {main} Nothing {
   print (shown (statement of (names from 1.0))).
   print (shown (statement of (without score))).
   server address; match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       _ → address.
       with postgresql (test access at address) for NaturalNumber run {_ → database. use database}; shown _; print _.
     }

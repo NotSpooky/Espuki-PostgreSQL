@@ -27,11 +27,11 @@ core {changed list} (List of Migration) {[people, other ages]}.
 core {outside list} (List of Migration) {[people, ages, cleaned, names]}.
 
 Struct [$columns U8String] → Found.
-core {columns in (PostgresqlResult of (List of Found)) $result} TerminalText {
+core {columns in (Result of (List of Found) or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [$failed {message of _}, $succeeded {(_ map {_ $columns}) separated by ";"}])
 }.
 
-shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+shell {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   execute (statement "create temporary table espuki_migrations (number bigint primary key, name text not null, content text not null, complete boolean not null, applied_at timestamptz not null default now())") on database; shown _; print _.
   migrate database with (first list); shown _; print _.
   migrate database with (second list); shown _; print _.
@@ -43,7 +43,7 @@ shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
   # The first statement outside a transaction ends, and the server refuses the second one until the names are different.
   execute (statement "insert into people values (2, 'Ada')") on database; shown _; print _.
   migrate database with (outside list); shown _; print _.
-  read Found rows of (recorded) from database; columns in _; print _.
+  read Found rows of recorded from database; columns in _; print _.
   execute (statement "drop index if exists pg_temp.names") on database; shown _; print _.
   execute (statement "update people set name = 'Bo' where id = 2") on database; shown _; print _.
   migrate database with (outside list); shown _; print _.
@@ -61,12 +61,12 @@ core {recorded} Statement {
 
 # A request that a server refuses for now, and one that it refuses for ever.
 Struct [$access PostgresqlAccess, $statement Statement] → Request.
-shell {attempt Request $request} (Validated of NaturalNumber or PostgresqlProblem) {
-  with postgresql (request $access) for NaturalNumber run {_ → database. execute (request $statement) on database}; attempted _
+shell {attempt Request $request} (Result of NaturalNumber or PostgresqlProblem) {
+  with postgresql (request $access) for NaturalNumber run {_ → database. execute (request $statement) on database}; _
 }.
 core {request by PostgresqlAccess $access for Statement $statement} Request {Request [$access access, $statement statement]}.
 core {quick plan} RetryPlan {RetryPlan [$attempts 3, $firstWait 1, $longestWait 2, $totalWait 1000, $seed 1]}.
-core {ending of (Retried of NaturalNumber or PostgresqlProblem) $retried} TerminalText {
+core {ending of (Result of NaturalNumber or (RetryFailure of PostgresqlProblem)) $retried} TerminalText {
   TerminalText of (retried match [
     $succeeded {U8String of _},
     $failed {
@@ -79,8 +79,8 @@ core {lock problem} Statement {statement "do $$begin raise exception 'busy' usin
 
 shell {main} Nothing {
   server address; match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       _ → address.
       test access at address → access.
       with postgresql access for NaturalNumber run {_ → database. use database}; shown _; print _.

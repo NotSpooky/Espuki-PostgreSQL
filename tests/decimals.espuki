@@ -7,10 +7,10 @@ import "server.espuki".
 Struct [$id Integer, $amount (Decimal 2), $rate (Decimal 6)?] → Payment.
 core {payments} (Table of Payment) {table "payments" of Payment}.
 core {some payments} (List of Payment) {[
-  Payment [$id 1, $amount (decimal "12345678901234567890.05"), $rate (((Decimal 6)?) [$some (decimal "0.000001")])],
-  Payment [$id 2, $amount (decimal "-0.10"), $rate (nothing)]
+  Payment [$id 1, $amount (decimal "12345678901234567890.05"), $rate ((decimal "0.000001"))],
+  Payment [$id 2, $amount (decimal "-0.10"), $rate nothing]
 ]}.
-core {listed (PostgresqlResult of (List of Payment)) $result} TerminalText {
+core {listed (Result of (List of Payment) or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [
     $failed {message of _},
     $succeeded {
@@ -21,19 +21,19 @@ core {listed (PostgresqlResult of (List of Payment)) $result} TerminalText {
     }
   ])
 }.
-shell {use PostgresqlConnection $database} (PostgresqlResult of NaturalNumber) {
+shell {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   execute (statement "create temporary table payments (id bigint, amount numeric, rate numeric)") on database; shown _; print _.
-  execute (insertion of (some payments) in (payments)) on database; shown _; print _.
+  execute (insertion of (some payments) in payments) on database; shown _; print _.
   rows of (all of (payments); where {(_ $amount) less than (decimal "1.00")}) from database; listed _; print _.
-  rows of (all of (payments); ordered by $id) from database; listed _; print _.
+  rows of (all of payments; ordered by $id) from database; listed _; print _.
   execute (statement "update payments set amount = amount / 3") on database; shown _; print _.
-  rows of (all of (payments); ordered by $id) from database; listed _; print _.
+  rows of (all of payments; ordered by $id) from database; listed _; print _.
   execute (statement "drop table payments") on database
 }.
 shell {main} Nothing {
   server address; match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       _ → address.
       with postgresql (test access at address) for NaturalNumber run {_ → database. use database}; shown _; print _.
     }
