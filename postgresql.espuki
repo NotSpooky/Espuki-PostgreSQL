@@ -141,21 +141,33 @@ shell {
   ]
 }.
 
-# Connections that a program uses again and again. It ends with the block that receives it, and async blocks can share it.
-Scoped of (Struct [$access PostgresqlAccess, $places (Queue of PooledPlace), $waitLimit NaturalNumber]) → PostgresqlPool.
+# Connections that a program uses again and again until it ends. Async blocks can share it, also the ones that go on after the block
+# that started them, as in a server.
+Struct [$access PostgresqlAccess, $places (Queue of PooledPlace), $waitLimit NaturalNumber] → LastingPool.
 
-# Runs code with a pool of at most `size` connections and closes them at the end. A connection starts when the code
-# first needs it. Code that waits for a free one for more milliseconds than the limit fails, after 30
-# seconds when the program gives no limit. The end waits for the code that still uses a connection.
+# The same connections for one block of code. The pool ends with the block that receives it, so nothing can use it later.
+Scoped of LastingPool → PostgresqlPool.
+
+# A pool of at most `size` connections, which stay until the program ends. A connection starts when the code first needs it. Code that
+# waits for a free one for more milliseconds than the limit fails, after 30 seconds when the program gives no limit.
+shell {
+  lasting postgresql pool of (Bounded [$minimum 1, $maximum 1000]) $size connections
+  (and wait limit (statement milliseconds) $waitLimit or 30_000) to PostgresqlAccess $access
+} LastingPool {
+  queue PooledPlace → places.
+  put (places in a pool of size) empty places in places.
+  lasting pool of places to access waiting waitLimit
+}.
+
+# Runs code with a pool, as `lasting postgresql pool of _ connections to _` makes it, and closes its connections at the end, which waits
+# for the code that still uses one.
 shell {
   with postgresql pool of (Bounded [$minimum 1, $maximum 1000]) $size connections
   (and wait limit (statement milliseconds) $waitLimit or 30_000) to PostgresqlAccess $access for Type $resultType run
   (ShellBlock [$input PostgresqlPool, $result resultType]) $work
 } resultType {
-  queue PooledPlace → pooled.
-  places in a pool of size → count.
-  put count empty places in pooled.
-  try {work of (pool of pooled to access waiting waitLimit)} finally {close count places of pooled}
+  lasting postgresql pool of size connections and wait limit waitLimit to access → lasting.
+  try {work of (pool of lasting)} finally {close (places in a pool of size) places of (lasting $places)}
 }.
 
 # Lends a connection of a pool to some code, and waits for one while the others are in use. The next code that gets the
@@ -170,6 +182,12 @@ shell {
     $succeeded {_ → place. on place of pool for resultType run work}
   ]
 }.
+
+# Lends a connection of a pool that stays until the program ends, as for the pool of a block.
+shell {
+  on LastingPool $lasting for Type $resultType run
+  (ShellBlock [$input PostgresqlConnection, $result (Result of resultType or PostgresqlProblem)]) $work
+} (Result of resultType or PostgresqlProblem) {on (pool of lasting) for resultType run work}.
 
 # Runs code with the connection in a place that the pool gave, and puts the place back.
 shell {

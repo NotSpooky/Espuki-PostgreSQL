@@ -22,13 +22,29 @@ core {kinds in (List of U8String) $sessions} NaturalNumber {
 core {U8String $first beside U8String $second} (List of U8String) {[first, second]}.
 core {different sessions (List of U8String) $sessions} TerminalText {line of "connections used" with (U8String of (kinds in sessions))}.
 
-shell {session on PostgresqlPool $pool} U8String {
-  on pool for (List of Found) run {
-    _ → database.
-    read Found rows of (waiting for 1) from database → waited.
-    waited match [$failed {waited}, $succeeded {read Found rows of session from database}]
-  }; found _
+shell {session on PostgresqlPool $pool} U8String {on pool for (List of Found) run {number of the session on _}; found _}.
+
+# Starts work that goes on after this function ended, as the one of a server. The compiler refuses it for the pool of a block.
+shell {start a session on LastingPool $pool telling (Queue of U8String) $sessions} Nothing {
+  async {
+    on pool for (List of Found) run {number of the session on _}; found _ → number.
+    put number in sessions
+  }.
 }.
+
+shell {use LastingPool $pool after its blocks} Nothing {
+  queue U8String → sessions.
+  # Three blocks share two connections.
+  start a session on pool telling sessions.
+  start a session on pool telling sessions.
+  start a session on pool telling sessions.
+  [1, 2, 3] map async {told by sessions} → telling.
+  await (all of telling); different sessions _; print _.
+}.
+
+core {told U8String? $session} U8String {session!}.
+
+shell {told by (Queue of U8String) $sessions} U8String {take from sessions; told _}.
 
 shell {use PostgresqlPool $pool} Nothing {
   # Six blocks share three connections.
@@ -124,10 +140,29 @@ shell {main} Nothing {
     $failed {throw (_ $message)},
     $succeeded {
       _ → address.
-      with postgresql pool of 3 connections to (test access at address) for Nothing run {_ → pool. use pool}.
-      with postgresql pool of 1 connections to (test access at address) for Nothing run {_ → pool. use again pool}.
-      with postgresql pool of 1 connections and wait limit 100 to (test access at address) for Nothing run {_ → pool. compete for pool}.
-      with postgresql pool of 1 connections and wait limit 5 to (test access at address) for Nothing run {_ → pool. compete at the limit for pool}
+      with postgresql pool of 3 connections to (test access at address) for Nothing run {
+        _ → pool.
+        use pool
+      }.
+      with postgresql pool of 1 connections to (test access at address) for Nothing run {
+        _ → pool.
+        use again pool
+      }.
+      with postgresql pool of 1 connections and wait limit 100 to (test access at address) for Nothing run {
+        _ → pool.
+        compete for pool
+      }.
+      with postgresql pool of 1 connections and wait limit 5 to (test access at address) for Nothing run {
+        _ → pool.
+        compete at the limit for pool
+      }.
+      lasting postgresql pool of 2 connections to (test access at address); use _ after its blocks
     }
   ]
+}.
+
+# The number of the session, after some time in which other blocks need a connection too.
+shell {number of the session on PostgresqlConnection $database} (Result of (List of Found) or PostgresqlProblem) {
+  read Found rows of (waiting for 1) from database → waited.
+  waited match [$failed {waited}, $succeeded {read Found rows of session from database}]
 }.

@@ -14,3 +14,4 @@ connections used: 1
 connections used: 1
 expected results at the limit: 200
 connections used: 1
+connections used: 2

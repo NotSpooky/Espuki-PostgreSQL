@@ -3,7 +3,7 @@
 A library that connects Espuki programs to PostgreSQL. It speaks the protocol of the server itself, in Espuki code, on
 the basic operations of the language for connections. It needs no `libpq` and no other library.
 
-It works with the PostgreSQL versions that have the login SCRAM-SHA-256 (10 and later). The tests ran with version 18.7.
+It works with the PostgreSQL versions that have the login SCRAM-SHA-256 (10 and later). The tests ran with the versions 17.12 and 18.7.
 
 ## Use
 
@@ -34,6 +34,7 @@ when the block throws or something cancels it. `access to "shop" as "app" at "db
 | `execute statement on database` | how many rows changed |
 | `transaction on database for T run {_ → work. ...}` | what the block gives, after `commit` |
 | `with postgresql pool of 10 connections to access for T run {_ → pool. ...}` | what the block gives, after every connection closed |
+| `lasting postgresql pool of 10 connections to access` | a pool that stays until the program ends |
 | `on pool for T run {_ → database. ...}` | what the block gives, with a connection that nobody else uses meanwhile |
 | `message of problem` | a problem in one line |
 
@@ -43,6 +44,9 @@ program handles both.
 Async blocks can share a pool. A block waits when the others use every connection, and gives the problem `$busy` after 30 seconds. `pool of
 10 connections and wait limit 5000 to access` sets another limit in milliseconds. The next block finds a clean session, without
 an open transaction, temporary tables or changed settings. A connection that failed never comes back.
+
+Nothing can use the pool of `with postgresql pool` after its block, and the compiler checks it. A server has async blocks that
+go on after the ones that started them, so it needs `lasting postgresql pool`. Its connections end with the program.
 
 ## Queries made with functions
 

@@ -509,8 +509,19 @@ core {place with SystemStream $stream} PooledPlace {PooledPlace [$stream stream]
 # How many places a pool has.
 core {places in a pool of (Bounded [$minimum 1, $maximum 1000]) $size} NaturalNumber {NaturalNumber of size}.
 
-core {pool of (Queue of PooledPlace) $places to PostgresqlAccess $access waiting (statement milliseconds) $limit} PostgresqlPool {
-  PostgresqlPool [$access access, ($places) places, $waitLimit (NaturalNumber of limit)]
+core {
+  lasting pool of (Queue of PooledPlace) $places to PostgresqlAccess $access waiting (statement milliseconds) $limit
+} LastingPool {
+  LastingPool [$access access, ($places) places, $waitLimit (NaturalNumber of limit)]
+}.
+
+# The pool for one block of code, which cannot keep it.
+core {pool of LastingPool $lasting} PostgresqlPool {
+  PostgresqlPool [
+    $access (lasting $access),
+    $places (lasting $places),
+    $waitLimit (lasting $waitLimit)
+  ]
 }.
 
 # The problem of code that waited for a connection for longer than the pool allows.
