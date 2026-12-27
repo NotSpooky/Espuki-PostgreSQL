@@ -474,7 +474,7 @@ shell {plain answer of PostgresqlConnection $database to Statement $asked} (Resu
         (result keeps the connection) match [$true {close complete}, $false {nothing}].
         result match [$failed {failed with _}, $succeeded {statement answer in _}]
       },
-      $failed {late answer after (wait for (database $limit))}
+      $failed {late after (wait for (database $limit))}
     ]
   } finally {
     (complete is closed) match [
@@ -484,9 +484,8 @@ shell {plain answer of PostgresqlConnection $database to Statement $asked} (Resu
   }
 }.
 
-core {late answer after NaturalNumber $milliseconds} (Result of StatementAnswer or PostgresqlProblem) {
-  failed with (PostgresqlProblem [$late milliseconds])
-}.
+# The problem of an operation that took longer than its limit.
+core {late after NaturalNumber $milliseconds} (Result of Never or PostgresqlProblem) {failed with (PostgresqlProblem [$late milliseconds])}.
 
 # The rows of an answer as structs.
 core {Type $rowType rows in StatementAnswer $answer} (Result of (List of rowType) or PostgresqlProblem) {
@@ -582,7 +581,7 @@ shell {end session on SystemStream $stream} Nothing {
 
 # What work with a time limit gave, or that it was late.
 core {(Result of (Result of (Type $valueType) or PostgresqlProblem) or TimeLimit) $timed within NaturalNumber $milliseconds} (Result of valueType or PostgresqlProblem) {
-  timed match [$succeeded {_}, $failed {failed with (PostgresqlProblem [$late milliseconds])}]
+  timed match [$succeeded {_}, $failed {late after milliseconds}]
 }.
 
 # The outcome of a new connection of the system.

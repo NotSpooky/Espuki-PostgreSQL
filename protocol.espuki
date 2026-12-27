@@ -80,18 +80,25 @@ core {statement messages U8String $text with (List of (U8String?)) $values} (byt
 # The message that ends a connection.
 core {end message} (byte list) {message 88 with []}.
 
+# The messages that arrived whole, and the bytes after them, which wait for more.
+core {
+  (List of ServerMessage) $messages and the bytes (byte list) $bytes after NaturalNumber $position
+} Reading {Reading [$read [$messages messages, $rest (bytes without first position)]]}.
+
 # The complete messages that some bytes hold from a position on, after others that came before.
-core {messages in (byte list) $bytes from NaturalNumber $position after (List of ServerMessage) $before} Reading {
+core {
+  messages in (byte list) $bytes from NaturalNumber $position after (List of ServerMessage) $before
+} Reading {
   ((length of bytes) minus position)! → left.
   (left less than 5) match [
-    $true {Reading [$read [$messages before, $rest (bytes without first position)]]},
+    $true {before and the bytes bytes after position},
     $false {
       four byte number in bytes at (position plus 1)! → size.
-      ((size less than 4) or (size greater than 1_073_741_824)) match [
+      ((size less than 4) or (size greater than 1073741824)) match [
         $true {Reading [$broken "The server sent a message with an impossible length."]},
         $false {
           (left less than (size plus 1)!) match [
-            $true {Reading [$read [$messages before, $rest (bytes without first position)]]},
+            $true {before and the bytes bytes after position},
             $false {
               ((position plus size)! plus 1)! → end.
               ServerMessage [

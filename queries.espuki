@@ -64,6 +64,9 @@ core {
   query with [$conditions ((query $conditions) followed by [condition of (the columns of source)])]
 }.
 
+# The columns of a table as a statement lists them.
+core {column list of Type $rowType} U8String {((fields of rowType)! map {column named (_ $name)}) separated by ", "}.
+
 # The type of a query with an order, which proves that the table has its column.
 core {type for rows of Type $rowType from Type $source by Symbol $field} Type {
   assert ((fields of source)! any {(_ $name) equals field}) because "A query orders its rows by a column of the table.".
@@ -174,7 +177,7 @@ core {conditions (List of Condition) $conditions} (List of Part) {
 
 # The statement of a query.
 core {statement of (Query on (Type $source) giving (Type $rowType)) $query} Statement {
-  ((fields of rowType)! map {column named (_ $name)}) separated by ", " → columns.
+  column list of rowType → columns.
   ((length of (query $order)) equals 0) match [
     $true {""},
     $false {" order by " joined with ((query $order) separated by ", ")}
@@ -211,7 +214,7 @@ core {values of Type $rowType row (rowType) $row} (List of Part) {
 # The statement that adds some rows to a table. A statement has at most 65535 values.
 core {insertion of (List of (Type $rowType)) $rows in (Table of rowType) $table} Statement {
   assert ((length of rows) greater than 0) because "An insertion has at least one row.".
-  ((fields of rowType)! map {column named (_ $name)}) separated by ", " → columns.
+  column list of rowType → columns.
   (rows numbered) map {
     _ → place.
     ((place $index) equals 0) match [$true {"("}, $false {", ("}] → start.

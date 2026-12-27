@@ -3,7 +3,7 @@
 import "exchange.espuki".
 import "postgresql.espuki".
 import "protocol.espuki".
-import "queries.espuki" only [{Table of _}, {column named _}, {Query on _ giving _}, {statement of _}].
+import "queries.espuki" only [{Table of _}, {Query on _ giving _}, {statement of _}, {column list of _}].
 import "results".
 import "streams".
 import "time".
@@ -31,7 +31,7 @@ core {copy message of (List of (Type $rowType)) $rows} (byte list) {
 }.
 
 core {copy statement for (Table of (Type $rowType)) $table} Statement {
-  ((fields of rowType)! map {column named (_ $name)}) separated by ", " → columns.
+  column list of rowType → columns.
   Statement [$text (["copy ", table $name, " (", columns, ") from stdin"] separated by ""), $values []]
 }.
 
@@ -102,7 +102,7 @@ shell {
     $true {finished login},
     $false {
       result of (async {write (copy message of rows) to stream}) within limit milliseconds; match [
-        $failed {late copy after limit},
+        $failed {late after limit},
         $succeeded {
           (result of sending _) match [
             $failed {failed with _},
@@ -113,8 +113,6 @@ shell {
     }
   ]
 }.
-
-core {late copy after NaturalNumber $milliseconds} (Result of Nothing or PostgresqlProblem) {failed with (PostgresqlProblem [$late milliseconds])}.
 
 # Adds the rows of a list to a table with one `copy`, faster than `insertion of _ in _` for many rows.
 shell {
