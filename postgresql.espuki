@@ -179,7 +179,7 @@ shell {
   (ShellBlock [$input PostgresqlConnection, $result (Result of resultType or PostgresqlProblem)]) $work
 } (Result of resultType or PostgresqlProblem) {
   place of (pool $places) within (pool $waitLimit) milliseconds; match [
-    $failed {busy pool fails resultType},
+    $failed {(busy pool fails resultType) because "the problem of a busy pool says that the wait was too long"},
     $succeeded {_ → place. on place of pool for resultType run work}
   ]
 }.
@@ -207,7 +207,7 @@ shell {
         try {
           work of (connection on stream limited to (access $limit)) → result.
           answer of (connection on stream limited to (access $limit)) to (statement "discard all"); match [
-            $failed {nothing},
+            $failed {nothing because "the code after this ends a session that is not clean"},
             $succeeded {
               put (place with stream) in places.
               close returned
@@ -289,7 +289,9 @@ shell {
         $failed {
           _ → problem.
           # The problem of the work says more than a problem of this statement, after which nothing stays either.
-          answer of database to (statement "rollback"); match [$failed {failed with problem}, $succeeded {failed with problem}]
+          answer of database to (statement "rollback"); match [
+            $failed {(failed with problem) because "the problem of the work says more"}, $succeeded {failed with problem}
+          ]
         },
         $succeeded {
           answer of database to (statement "commit"); match [

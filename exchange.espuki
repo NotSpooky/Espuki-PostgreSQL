@@ -400,7 +400,7 @@ shell {run Statement $asked on SystemStream $stream} (Result of ServerAnswer or 
 
 # Closes a stream that the program does not use any more. A failed with changes nothing: the stream was already closed,
 # or the system lost it.
-shell {leave SystemStream $stream} Nothing {close stream; match [$failed {nothing}, $succeeded {nothing}]}.
+shell {leave SystemStream $stream} Nothing {close stream; match [$failed {nothing because "the stream is closed or lost in any case"}, $succeeded {nothing}]}.
 
 # Whether a connection can go on after a result: not when the system or the protocol failed, since the rest of the
 # answer could reach the next statement.
@@ -453,7 +453,9 @@ shell {answer of PostgresqlConnection $database to Statement $asked} (Result of 
           plain answer of database to asked → result.
           # This only fails in a transaction that failed, whose end also undoes the first change, or when the
           # connection closed.
-          plain answer of database to (change $after); match [$failed {nothing}, $succeeded {nothing}].
+          plain answer of database to (change $after); match [
+            $failed {nothing because "the end of the transaction or of the connection undoes the first change"}, $succeeded {nothing}
+          ].
           result
         }
       ]
@@ -476,7 +478,7 @@ shell {plain answer of PostgresqlConnection $database to Statement $asked} (Resu
         (result keeps the connection) match [$true {close complete}, $false {nothing}].
         result match [$failed {failed with _}, $succeeded {statement answer in _}]
       },
-      $failed {late after (wait for (database $limit))}
+      $failed {late after (_ $milliseconds)}
     ]
   } finally {
     (complete is closed) match [
@@ -542,7 +544,7 @@ shell {place of (Queue of PooledPlace) $places within NaturalNumber $limit milli
   queue Nothing → received.
   try {
     result of taking within limit milliseconds → ended.
-    ended match [$failed {nothing}, $succeeded {close received}].
+    ended match [$failed {nothing because "the function gives the failure"}, $succeeded {close received}].
     ended
   } finally {(received is closed) match [$true {nothing}, $false {return taking to places}]}
 }.
@@ -550,7 +552,7 @@ shell {place of (Queue of PooledPlace) $places within NaturalNumber $limit milli
 # Stops a wait for a place. The promise gives a place when it arrived first, and otherwise the exception of a cancelled block.
 shell {return (Promise of (PooledPlace?)) $taking to (Queue of PooledPlace) $places} Nothing {
   cancel taking.
-  try {await taking → place. put (taken place) in places} catch {nothing}
+  try {await taking → place. put (taken place) in places} catch {nothing because "a cancelled wait took no place"}
 }.
 
 # The count without one, or nothing at 0.
@@ -588,13 +590,15 @@ core {stream in PooledPlace? $place} SystemStream? {place! $stream}.
 # Tells the server that a session ends, and closes its stream. The server also ends it when the stream closes, so a failure
 # of the message changes nothing.
 shell {end session on SystemStream $stream} Nothing {
-  write (end message) to stream; match [$failed {nothing}, $succeeded {nothing}].
+  write (end message) to stream; match [
+    $failed {nothing because "the server also ends the session when the stream closes"}, $succeeded {nothing}
+  ].
   leave stream
 }.
 
 # What work with a time limit gave, or that it was late.
-core {(Result of (Result of (Type $valueType) or PostgresqlProblem) or TimeLimit) $timed within NaturalNumber $milliseconds} (Result of valueType or PostgresqlProblem) {
-  timed match [$succeeded {_}, $failed {late after milliseconds}]
+core {(Result of (Result of (Type $valueType) or PostgresqlProblem) or TimeLimit) $timed in time} (Result of valueType or PostgresqlProblem) {
+  timed match [$succeeded {_}, $failed {late after (_ $milliseconds)}]
 }.
 
 # The outcome of a new connection of the system.
@@ -726,15 +730,15 @@ shell {stream logged in with PostgresqlAccess $access} (Result of SystemStream o
     }
   ].
   time to connect with access → limit.
-  result of (async {connection to (access $host) at (access $port)}) within limit milliseconds; _ within limit; match [
+  result of (async {connection to (access $host) at (access $port)}) within limit milliseconds; _ in time; match [
     $failed {failed with _},
     $succeeded {
       _ → stream.
       # The queue closes when the login ended well.
       queue Nothing → ready.
       try {
-        result of (async {start session on stream with access}) within limit milliseconds; _ within limit → login.
-        login match [$failed {nothing}, $succeeded {close ready}].
+        result of (async {start session on stream with access}) within limit milliseconds; _ in time → login.
+        login match [$failed {nothing because "the function gives the failure"}, $succeeded {close ready}].
         stream after login login
       } finally {(ready is closed) match [$true {nothing}, $false {leave stream}]}
     }
@@ -752,11 +756,11 @@ shell {stream in PooledPlace? $place or logged in with PostgresqlAccess $access}
       _ → stream.
       result of (async {
         ask stream with (message 83 with []) until ["Z"] about (nothing)
-      }) within limit milliseconds; _ within limit; match [
+      }) within limit milliseconds; _ in time; match [
         $succeeded {stream after login (finished login)},
         $failed {
           leave stream.
-          stream logged in with access
+          (stream logged in with access) because "a new connection takes the place of the one that does not answer"
         }
       ]
     }

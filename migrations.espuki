@@ -225,7 +225,9 @@ shell {finish NumberedMigration $step on PostgresqlConnection $database} (Result
       (problem is of a refused statement) match [
         $true {
           # The problem of the migration says more than a problem of this statement, which leaves the record as it is.
-          execute (removal of the record of step) on database; match [$failed {failed with problem}, $succeeded {failed with problem}]
+          execute (removal of the record of step) on database; match [
+            $failed {(failed with problem) because "the problem of the migration says more"}, $succeeded {failed with problem}
+          ]
         },
         $false {failed with problem}
       ]

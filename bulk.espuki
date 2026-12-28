@@ -69,7 +69,7 @@ shell {
   try {
     result of (async {
       ask stream with (statement messages ((copy statement for table) $text) with []) until ["Z", "G"] about (text of (copy statement for table))
-    }) within limit milliseconds; _ within limit; match [
+    }) within limit milliseconds; _ in time; match [
       $failed {
         _ → problem.
         ((failed with problem) keeps the connection) match [$true {close complete}, $false {nothing}].
@@ -81,7 +81,7 @@ shell {
           $succeeded {
             result of (async {
               ask stream with (copy end) until ["Z"] about (text of (copy statement for table))
-            }) within limit milliseconds; _ within limit → result.
+            }) within limit milliseconds; _ in time → result.
             (result keeps the connection) match [$true {close complete}, $false {nothing}].
             (answer in result) ends the copy
           }
@@ -102,7 +102,7 @@ shell {
     $true {finished login},
     $false {
       result of (async {write (copy message of rows) to stream}) within limit milliseconds; match [
-        $failed {late after limit},
+        $failed {late after (_ $milliseconds)},
         $succeeded {
           (result of sending _) match [
             $failed {failed with _},

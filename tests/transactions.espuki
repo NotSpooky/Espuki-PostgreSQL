@@ -32,7 +32,7 @@ shell {add U8String $text on PostgresqlConnection $database} (Result of NaturalN
 }.
 
 core {ending of (Result of (Result of NaturalNumber or PostgresqlProblem) or TimeLimit) $timed} TerminalText {
-  timed match [$succeeded {shown _}, $failed {TerminalText of "The program cancelled the statement."}]
+  timed match [$succeeded {shown _}, $failed {(TerminalText of "The program cancelled the statement.") because "the test sets the limit"}]
 }.
 
 shell {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {

@@ -202,7 +202,7 @@ core {cell of Type $valueType from U8String? $written} (Cell of valueType) {
         $none {(Cell of valueType) [$unfit nothing]},
         $some {
           (decimal from _ with places places) match [
-            $failed {(Cell of valueType) [$unfit nothing]},
+            $failed {((Cell of valueType) [$unfit nothing]) because "the message about an unfit cell shows its text"},
             $succeeded {(Cell of valueType) [$fits _]}
           ]
         }
