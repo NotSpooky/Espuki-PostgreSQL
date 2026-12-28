@@ -4,8 +4,9 @@
 #   encrypting_relay.pl <address of the server> <certificate> <key> <mode>
 #
 # It writes the port where it listens, on 127.0.0.1. For each connection it answers the request to encrypt, and then OpenSSL
-# (`openssl s_server`) decrypts what arrives for the server. The mode `early` adds bytes that are not encrypted after the
-# answer, as somebody in the middle could.
+# (`openssl s_server`) decrypts what arrives for the server. The mode `usual` keeps the groups that OpenSSL has by default, and
+# the others only have ML-KEM-1024. The mode `early` adds bytes that are not encrypted after the answer, as somebody in the
+# middle could.
 use strict;
 use warnings;
 use IO::Select;
@@ -43,7 +44,8 @@ while (my $client = $listener->accept) {
   syswrite($client, $mode eq 'early' ? "S\x15\x03\x03" : 'S');
   # OpenSSL listens on a port of its own, which it writes, and takes one connection.
   my $process = open2(my $decrypted, my $to_encrypt, 'openssl', 's_server', '-quiet', '-naccept', '1', '-accept',
-    '127.0.0.1:' . (my $port = 20_000 + $$ % 20_000), '-cert', $certificate, '-key', $key);
+    '127.0.0.1:' . (my $port = 20_000 + $$ % 20_000), '-cert', $certificate, '-key', $key,
+    $mode eq 'usual' ? () : ('-groups', 'MLKEM1024'));
   my $encrypted;
   for (1 .. 100) {
     $encrypted = IO::Socket::INET->new(PeerAddr => '127.0.0.1', PeerPort => $port) and last;

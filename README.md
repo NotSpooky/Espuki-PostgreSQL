@@ -163,11 +163,11 @@ then `$rolledBack`, and never a success.
 - The connection is encrypted, and the certificate of the server must be for the name of the host. The system must trust the
   authority that signed it, or `$certificates` gives a file with the authority. The program sends nothing of its own,
   not even the user, before that.
-- The encryption is TLS 1.3 with TLS_AES_256_GCM_SHA384 and keys from ML-KEM-1024, or from `X25519MLKEM768` with a server
-  that does not have it. No server accepts these keys with its usual settings. It needs PostgreSQL 18 or newer, OpenSSL 3.5 or
-  newer, and `ssl_groups = 'MLKEM1024:X25519MLKEM768'` in `postgresql.conf`. Older versions can only choose one elliptic
-  curve, so the program gives a problem that says what is missing.
-- `$groups` limits these groups. `["MLKEM1024"]` is for a server of your own. The program checks the group before the login.
+- The encryption is TLS 1.3 with TLS_AES_256_GCM_SHA384 and keys from ML-KEM-1024. No server accepts these keys with its usual
+  settings. It needs PostgreSQL 18 or newer, OpenSSL 3.5 or newer, and `ssl_groups = 'MLKEM1024'` in `postgresql.conf`. Older
+  versions can only choose one elliptic curve, so the program gives a problem that says what is missing.
+- `$groups` names the groups that the program accepts. `["MLKEM1024", "X25519MLKEM768"]` is for a server of others that does not have
+  ML-KEM-1024, and its keys are weaker. The program checks the group before the login.
 - `access with [$encryption (PostgresqlEncryption [$none (nothing)])]` turns all of this off. Others on the network can
   then read and change the statements and the rows, so use it only for a server on the same machine or on a network of your own.
 - Only native programs (`espuki build`) can encrypt. `espuki run` gives a problem instead.

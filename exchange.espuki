@@ -634,6 +634,17 @@ core {SystemEncryption $agreed accepted among (List of U8String) $groups} (Resul
   ]
 }.
 
+core {(List of U8String) $groups have the weaker one} Boolean {groups contains "X25519MLKEM768"}.
+# Encrypts a stream with keys from ML-KEM-1024, and also from X25519MLKEM768 when the groups have it.
+input {
+  encrypt SystemStream $stream for host U8String $host with keys of (List of U8String) $groups trusting FilePath? $certificates
+} (Result of SystemEncryption or SystemError) {
+  (groups have the weaker one) match [
+    $true {encrypt stream for host host even with x25519mlkem768 trusting certificates},
+    $false {encrypt stream for host host trusting certificates}
+  ]
+}.
+
 # Encrypts a new connection as the access says, before anything of the program goes through it.
 shell {protect SystemStream $stream with PostgresqlAccess $access} (Result of Nothing or PostgresqlProblem) {
   (access $encryption) match [
@@ -649,7 +660,7 @@ shell {protect SystemStream $stream with PostgresqlAccess $access} (Result of No
               (problem of encryption answer _) match [
                 $some {login failure _},
                 $none {
-                  encrypt stream for host (access $host) trusting (wanted $certificates); match [
+                  encrypt stream for host (access $host) with keys of (wanted $groups) trusting (wanted $certificates); match [
                     $failed {system failure _},
                     $succeeded {_ accepted among (wanted $groups)}
                   ]

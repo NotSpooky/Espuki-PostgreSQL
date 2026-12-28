@@ -48,9 +48,9 @@ core {statement milliseconds} Type {Bounded [$minimum 1, $maximum 2_147_483_647]
 
 # How a connection is protected from others on the network. With `$verified`, everything after the first request is
 # encrypted, and the server proves that it is the host with a certificate that the system trusts, or one that the
-# authorities in the file `$certificates` signed. When `$groups` has names, such as `X25519MLKEM768`, the key exchange must
-# use one of them, and the program closes the connection before the login when it uses another. With `$none`, others can
-# read and change everything, so it is only for a server on the same machine or on a network that nobody else uses.
+# authorities in the file `$certificates` signed. The keys come from ML-KEM-1024. When `$groups` has names, the key exchange must use one
+# of them, so `["MLKEM1024", "X25519MLKEM768"]` also takes a server that only has the second one, whose keys are weaker. With `$none`,
+# others can read and change everything, so it is only for a server on the same machine or on a network that nobody else uses.
 Sum [
   $verified (Struct [$certificates FilePath?, $groups (List of U8String)]),
   $none Nothing

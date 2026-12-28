@@ -1,6 +1,7 @@
 1
+The system refused `encrypt` for 127.0.0.1 port USUAL: ssl/tls alert handshake failure. An encryption needs TLS 1.3, TLS_AES_256_GCM_SHA384 and keys from ML-KEM-1024 (MLKEM1024), which OpenSSL has from version 3.5. A public server without them can need `encrypt _ for host _ even with x25519mlkem768` (code 167773200)
 1
-The login failed: The key exchange of the connection used the group X25519MLKEM768, and the access only accepts secp521r1.
+The login failed: The key exchange of the connection used the group MLKEM1024, and the access only accepts secp521r1.
 The system refused `encrypt` for 127.0.0.1 port RELAY: IP address mismatch (code 64)
 The system refused `encrypt` for 127.0.0.1 port RELAY: unable to get local issuer certificate (code 20)
 The login failed: The answer to the request to encrypt the connection is not the one of a PostgreSQL server.
