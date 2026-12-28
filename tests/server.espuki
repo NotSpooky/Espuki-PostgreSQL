@@ -1,6 +1,8 @@
 # What the tests that use a server share: its IP address, which is the first program argument, and the access to it.
 import "../postgresql.espuki".
 
+import "../login.espuki" only [PostgresqlPassword].
+
 core {address in (List of U8String) $arguments} (Result of U8String) {
   (first of arguments) match [
     $none {[$failed (ValidationError [$message "Give the IP address of the test server."])]},
@@ -10,7 +12,7 @@ core {address in (List of U8String) $arguments} (Result of U8String) {
 
 input {server address} (Result of U8String) {program arguments; address in _}.
 
-core {password U8String $text} U8String? {text}.
+core {password U8String $text} PostgresqlPassword? {PostgresqlPassword of text}.
 
 # The access to the test server, whose password protects nothing, with a short limit for statements.
 core {test access at U8String $address} PostgresqlAccess {

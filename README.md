@@ -26,7 +26,8 @@ shell {players on PostgresqlConnection $database} (Result of (List of Player) or
 
 `with postgresql access for T run {_ → database. ...}` connects, runs the block with the connection and closes it, also
 when the block throws or something cancels it. `access to "shop" as "app" at "db.example.com"` makes the access, and
-`access with [$password ..., $limit ...]` changes it.
+`access with [$password ..., $limit ...]` changes it. The password is a `PostgresqlPassword` of `login.espuki`, which no report of a failure
+shows: `PostgresqlPassword of text` makes one.
 
 | Operation | What it gives |
 |---|---|

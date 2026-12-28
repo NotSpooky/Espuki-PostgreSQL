@@ -299,7 +299,7 @@ shell {settle SystemStream $stream after ServerAnswer $answer} (Result of Nothin
 }.
 
 # Proves that the program knows the password, and checks that the server does.
-shell {prove U8String $password on SystemStream $stream} (Result of Nothing or PostgresqlProblem) {
+shell {prove PostgresqlPassword $password on SystemStream $stream} (Result of Nothing or PostgresqlProblem) {
   login nonce; match [
     $failed {failed with _},
     $succeeded {
@@ -325,7 +325,9 @@ shell {prove U8String $password on SystemStream $stream} (Result of Nothing or P
                 }
               ]
             },
-            $accepted {login failure "The server accepted the login before the proof of the password."},
+            $accepted {
+              login failure "The server accepted the login before the proof of the password."
+            },
             $proof {login failure "The server asked twice for the start of the login."},
             $signature {login failure "The server sent its proof before the one of the program."},
             $other {login failure "The server did not go on with the login by SCRAM-SHA-256."}
@@ -716,11 +718,15 @@ core {time to connect with PostgresqlAccess $access} NaturalNumber {NaturalNumbe
 
 # A new stream whose login ended well. It closes when the login fails, is late or is cancelled.
 shell {stream logged in with PostgresqlAccess $access} (Result of SystemStream or PostgresqlProblem) {
-  (access $password) match [$none {}, $some {_ → password. hide password in error messages}].
+  (access $password) match [
+    $none {},
+    $some {
+      _ → password.
+      hide (text of password) in error messages
+    }
+  ].
   time to connect with access → limit.
-  result of (async {
-    connection to (access $host) at (access $port)
-  }) within limit milliseconds; _ within limit; match [
+  result of (async {connection to (access $host) at (access $port)}) within limit milliseconds; _ within limit; match [
     $failed {failed with _},
     $succeeded {
       _ → stream.
@@ -734,6 +740,8 @@ shell {stream logged in with PostgresqlAccess $access} (Result of SystemStream o
     }
   ]
 }.
+
+core {text of PostgresqlPassword $password} U8String {U8String of password}.
 
 # The connection of a place when the server still answers on it, or a new one.
 shell {stream in PooledPlace? $place or logged in with PostgresqlAccess $access} (Result of SystemStream or PostgresqlProblem) {

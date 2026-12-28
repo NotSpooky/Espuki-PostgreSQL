@@ -37,30 +37,40 @@ core {attribute U8String $name of U8String $message} U8String? {
 
 core {refused login because U8String $reason} LoginStep {LoginStep [$refused reason]}.
 
+# No report of a failure shows it.
+U8String hidden in reports → PostgresqlPassword.
+
 # The proof for the first answer of the server, which has the random text of both, the salt and the iterations.
-core {login proof of U8String $password with U8String $nonce for U8String $challenge} LoginStep {
+core {
+  login proof of PostgresqlPassword $password with U8String $nonce for U8String $challenge
+} LoginStep {
   attribute "r" of challenge; match [$none {""}, $some {_}] → bothNonces.
   attribute "s" of challenge; match [$none {""}, $some {_}]; bytes from base64 _; match [$none {(byte list) of []}, $some {_}] → salt.
   attribute "i" of challenge; match [$none {""}, $some {_}]; NaturalNumber from _; match [$none {NaturalNumber of 0}, $some {_}] → iterations.
   (((length of bothNonces) greater than (length of nonce)) and (bothNonces starts with nonce)) match [
-    $false {refused login because "The server did not repeat the random text of the program, so its answer may come from another login."},
+    $false {
+      refused login because "The server did not repeat the random text of the program, so its answer may come from another login."
+    },
     $true {
       ((length of salt) equals 0) match [
         $true {refused login because "The server sent no salt for the password."},
         $false {
           ((iterations at least (fewest iterations)) and (iterations at most (most iterations))) match [
             $false {
-              refused login because (
-                [
-                  "The server asks for ", U8String of iterations, " iterations for the password, and the program accepts from ",
-                  U8String of (fewest iterations), " to ", U8String of (most iterations), "."
-                ] separated by ""
-              )
+              refused login because ([
+                "The server asks for ",
+                U8String of iterations,
+                " iterations for the password, and the program accepts from ",
+                U8String of (fewest iterations),
+                " to ",
+                U8String of (most iterations),
+                "."
+              ] separated by "")
             },
             $true {
               ["c=biws,r=", bothNonces] separated by "" → unproved.
               utf8 bytes of ([first login message with nonce, challenge, unproved] separated by ",") → conversation.
-              message key of (key from (utf8 bytes of password) salted with salt after iterations iterations) → secret.
+              message key of (key from (utf8 bytes of (U8String of password)) salted with salt after iterations iterations) → secret.
               message code of (utf8 bytes of "Client Key") with key secret → clientKey.
               message code of conversation with key (message key of (sha256 of clientKey)) → signature.
               (clientKey paired with signature) map {(_ $first) bitwise xor (_ $second)} → proof.

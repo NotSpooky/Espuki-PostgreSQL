@@ -5,6 +5,7 @@ import "results".
 import "streams".
 import "types".
 import "values.espuki".
+import "login.espuki" only [PostgresqlPassword].
 
 # What the server says when it refuses something, with every field that it sent ("Error and Notice Message Fields" in
 # the PostgreSQL manual). `$code` is the SQLSTATE. `$detail`, `$context` and `$others` can quote data of the
@@ -65,7 +66,7 @@ Struct [
   $encryption PostgresqlEncryption,
   $database U8String,
   $user U8String,
-  $password U8String?,
+  $password PostgresqlPassword?,
   $limit (statement milliseconds),
   $connectLimit (statement milliseconds)
 ] → PostgresqlAccess.
