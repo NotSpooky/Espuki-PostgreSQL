@@ -89,7 +89,7 @@ core {(byte list) $bytes that arrived} (Result of (byte list) or PostgresqlProbl
 # The next bytes of a stream.
 input {bytes arriving at SystemStream $stream} (Result of (byte list) or PostgresqlProblem) {
   wait until stream can be read.
-  read at most 65_536 bytes of stream; match [
+  read at most 65_536 bytes of (stream $number); match [
     $failed {_ instead of (byte list)},
     $notReady {bytes arriving at stream},
     $succeeded {_ that arrived}
