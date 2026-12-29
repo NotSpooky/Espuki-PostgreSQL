@@ -1,14 +1,18 @@
 # PostgreSQL for Espuki
 
-With this library, Espuki programs can connect to PostgreSQL. The protocol of the server is implemented in Espuki, on top of the
-basic operations of the language for connections, so you do not need `libpq` or any other library.
+This is a PostgreSQL client for Espuki. It's written completely in Espuki, and you don't need `libpq` or anything else.
 
-It works with PostgreSQL 10 and later, the versions with the login SCRAM-SHA-256. We ran the tests with 17.12 and 18.7.
+You can use it with PostgreSQL 10 or later. We have tested it with 17.12 and 18.7.
 
-## Use
+## Getting started
 
-Copy the library into a project with `espuki library add <folder> postgresql <address of this repository> <commit>`. Then import
-it:
+Add the library to your project:
+
+```sh
+espuki library add <folder> postgresql <address of this repository> <commit>
+```
+
+Here is an example with a query. The rows are converted to your own struct:
 
 ```text
 import "postgresql:postgresql.espuki".
@@ -24,34 +28,42 @@ shell {players on PostgresqlConnection $database} (Result of (List of Player) or
 }.
 ```
 
-`with postgresql access for T run {_ → database. ...}` connects, runs the block with the connection and closes it, also when the
-block throws or something cancels it. `access to "shop" as "app" at "db.example.com"` makes the access, and `access with
-[$password ..., $limit ...]` changes it. The password is a `PostgresqlPassword` of `login.espuki`, made with `PostgresqlPassword
-of text`, and never appears in failure reports.
+To connect, first describe your server with `access to "shop" as "app" at "db.example.com"`. To add a password or other options, use `access
+with [$password ..., $limit ...]`. You can make the password with `PostgresqlPassword of text`, from `login.espuki`. Passwords are never shown
+in error reports.
 
-| Operation | What it gives |
+Then use `with postgresql access for T run {_ → database. ...}`. Your block runs with an open connection, which is always closed at the end,
+even after an exception or if the block is cancelled.
+
+| Function | Use it to |
 |---|---|
-| `read T rows of statement from database` | the rows, each one as a struct `T` |
-| `execute statement on database` | how many rows changed |
-| `transaction on database for T run {_ → work. ...}` | what the block gives, after `commit` |
-| `with postgresql pool of 10 connections to access for T run {_ → pool. ...}` | what the block gives, after every connection closed |
-| `lasting postgresql pool of 10 connections to access` | a pool that stays until the program ends |
-| `on pool for T run {_ → database. ...}` | what the block gives, with a connection that nobody else uses meanwhile |
-| `message of problem` | a problem in one line |
+| `read T rows of statement from database` | get the rows of a query, each one as a struct `T` |
+| `execute statement on database` | run a statement and get the number of rows that changed |
+| `transaction on database for T run {_ → work. ...}` | run several statements in a transaction |
+| `message of problem` | get a description of a problem in one line |
 
-Each operation gives a `Result of T or PostgresqlProblem`, which is `$succeeded` with its value or `$failed` with the problem.
-Your program has to handle both.
+You will always get a `Result of T or PostgresqlProblem`: either `$succeeded` with the value, or `$failed` with the problem.
 
-Async blocks can share a pool. If every connection is in use, a block waits, and gets the problem `$busy` after 30 seconds. To
-set another limit in milliseconds, use `pool of 10 connections and wait limit 5000 to access`. Each block gets a clean session,
-without an open transaction, temporary tables or changed settings. Connections that failed are not used again.
+## Connection pools
 
-The compiler checks that nothing uses the pool of `with postgresql pool` after its block. In a server, async blocks go on after
-the ones that started them, so use `lasting postgresql pool` there. Its connections end with the program.
+| Function | Use it for |
+|---|---|
+| `with postgresql pool of 10 connections to access for T run {_ → pool. ...}` | a pool that is closed at the end of the block |
+| `lasting postgresql pool of 10 connections to access` | a pool that stays open until the program ends. Use this one in servers |
+| `on pool for T run {_ → database. ...}` | running a block with a connection from the pool |
 
-## Queries made with functions
+A pool can be shared between async blocks. When all the connections are in use, the next block has to wait. After 30 seconds, you will get the
+problem `$busy`. To change this limit, use `pool of 10 connections and wait limit 5000 to access`, in milliseconds.
 
-`import "postgresql:queries.espuki".` adds functions that build statements for a table whose rows are a struct type:
+There is nothing left over from the previous block in a connection: no open transactions, temporary tables or changed settings. After an error
+in a connection, a new one is opened.
+
+If you use the pool of `with postgresql pool` after its block, you will get a compile error. This is why servers need a lasting pool: their
+async blocks are still running when the block that started them is finished.
+
+## Building queries
+
+You don't have to write the SQL yourself. With `import "postgresql:queries.espuki".`, you can build a query from functions:
 
 ```text
 core {people} (Table of Person) {table "people" of Person}.
@@ -61,14 +73,14 @@ core {adults in U8String $city from Integer $minimumAge} (Query on Person giving
 }.
 ```
 
-`rows of (adults in "Quito" from 18) from database` gives the rows with the two selected fields. The compiler knows the type of
-each column, so a comparison of `$age` with a text, or a column that the table does not have, does not compile. The parts of a
-query are ordinary values, so a function can add a condition only when you need it.
+Run it with `rows of (adults in "Quito" from 18) from database`. You will get only the two fields that you selected. If you use a column that
+isn't in the struct, or compare `$age` with a text, you will get a compile error. A query is a normal value, and you can decide in a
+function which conditions to add.
 
 | Function | SQL |
 |---|---|
-| `query where {condition}` | `where`, joined with `and` when there are several |
-| `is`, `is not`, `less than`, `at most`, `greater than`, `at least`, `and`, `or`, `not` | the conditions |
+| `query where {condition}` | `where`. If you use it several times, the conditions are joined with `and` |
+| `is`, `is not`, `less than`, `at most`, `greater than`, `at least`, `and`, `or`, `not` | conditions |
 | `ordered by $field`, `ordered down by $field` | `order by` |
 | `first 10 rows`, `after 20 rows` | `limit`, `offset` |
 | `select [$id, $name]` | the columns |
@@ -76,29 +88,27 @@ query are ordinary values, so a function can add a condition only when you need 
 | `change of [$age 31] in table where {condition}` | `update` |
 | `removal from table where {condition}` | `delete` |
 
-The last three give statements for `execute`. For joins, groups and the rest of SQL, use `statement "..."`.
+Use the last three with `execute`. For joins, groups and everything else, write the SQL with `statement "..."`.
 
-`compare (people) with database` checks that the table in the database has a column for each field, with a type that the field
-can hold, and that a column that can be null has an optional field. Otherwise you get a problem with every difference. You can
-do it when your program starts. The table can have more columns than the type. For a view, the server does not know which
-columns can be null, so the comparison does not check that.
+To find out whether your struct still matches the table in the database, use `compare (people) with database`, for example when your program
+starts. If a column is missing, has another type, or can be null when your field isn't optional, you will get a problem with all the
+differences. Extra columns in the table are fine. For views, there is no way to know which columns can be null, and this isn't checked.
 
-## Many rows
+## Working with many rows
 
-`import "postgresql:bulk.espuki".` adds operations that send and read many rows:
+For large amounts of data, use `import "postgresql:bulk.espuki".`:
 
-| Operation | What it gives |
+| Function | Use it to |
 |---|---|
-| `copy rows into table on database` | adds the rows of a list with one `copy`, faster than `insertion of _ in _` |
-| `copy into table on database each {_ → count. ...}` | asks the block for the next rows until it gives none, so they do not have to fit in memory |
-| `read query from database in parts of 1000 each {_ → part. ...}` | runs the block with each part of the rows |
+| `copy rows into table on database` | insert a list of rows with `copy`, which is faster than `insertion of _ in _` |
+| `copy into table on database each {_ → count. ...}` | insert rows that don't fit in memory. Your block is called for more rows until there are none left |
+| `read query from database in parts of 1000 each {_ → part. ...}` | read a large result in parts |
 
-A `copy` adds all the rows or none.
+If a `copy` fails, none of its rows are added.
 
-## Migrations and retries
+## Migrations
 
-`import "postgresql:migrations.espuki".` adds `migrate database with migrations`, which applies the changes of a list that the database
-does not have and gives how many it applied:
+With `import "postgresql:migrations.espuki".`, you can keep the tables of your database up to date. Write a list of migrations:
 
 ```text
 core {shop migrations} (List of Migration) {[
@@ -107,81 +117,91 @@ core {shop migrations} (List of Migration) {[
 ]}.
 ```
 
-Each one runs in a transaction with its record in the table `espuki_migrations`. A lock of the server lets one program migrate at a
-time. A migration that ran and changed later is a problem, and so is a database that a newer program changed.
+Then run `migrate database with migrations`. Any new migrations are applied, and you get how many there were. Each one runs in its own
+transaction, and is recorded in the table `espuki_migrations`. If several programs do this at the same time, they take turns.
 
-Some statements cannot run in a transaction. Write each of them as its own migration:
+Don't change a migration after it has run. You will get a problem if you do, or if the database was already updated by a newer version of your
+program.
+
+### Migrations outside a transaction
+
+Some statements can't run in a transaction. Write each of them as its own migration:
 
 ```text
 migration "names" outside a transaction of (statement "create index concurrently names on people (name)")
 ```
 
-Its record is marked as started, and later as complete. If the program or the connection ends in between, there is no way to
-know what the server did. Other programs then refuse to migrate until you look at the database and correct the record, as the
-problem explains. If the server refuses the statement, the migration can run again. If `concurrently` could not finish an index,
-the index stays as an invalid one, so drop it first. For a statement that takes longer than the 3 minutes of a connection, raise
-the limit: `migrate (database limited to 3_600_000 milliseconds) with migrations`.
+If the program or the connection fails in the middle of one of these, there is no way to know whether it worked. No more migrations will run
+until you have looked at the database and corrected the record. The message of the problem explains how.
 
-With the module "retry" of the standard library, use `problem is temporary` to know whether repeating can help without doing
-anything twice.
+If the server refused the statement, you can just run it again. After a failed `concurrently`, drop the invalid index first.
 
-## What the compiler checks
+For a statement that takes more than 3 minutes, use a longer limit: `migrate (database limited to 3_600_000 milliseconds) with migrations`.
 
-- The text of a statement is a constant of the program. Data can only be one of its values, which are sent apart from the text,
-  so nobody can change a statement through data.
-- Each `$name` in the text has a value, and each value has its `$name`.
-- The connection does not leave its block, and two async blocks cannot use it at the same time.
-
-While the program runs, each column must fit the type of its field. A null only fits an optional type, and a missing or
-extra column is a problem that names the columns.
+## Types
 
 | PostgreSQL | Espuki |
 |---|---|
 | `boolean` | `Boolean` |
 | `smallint`, `integer`, `bigint` | `Integer`, `NaturalNumber`, a bounded integer or `LargeInteger` |
 | `real`, `double precision` | `Float64` |
-| `numeric` | `Decimal places` of the module "decimal", or `LargeInteger` for whole numbers |
+| `numeric` | `Decimal places` from the module "decimal", or `LargeInteger` for whole numbers |
 | any type, as text | `U8String` |
 
-The column of `$createdAt` is `created_at`.
+Column names are converted to camelCase: `created_at` is the field `$createdAt`. Use an optional type for columns that can be null. If a column
+is missing, there is one too many, or a value doesn't fit in its field, you will get a problem with the names of the columns.
 
-## Problems
+The text of a statement is always part of your code, and values are sent separately. This makes SQL injection impossible. If you forget the
+value of a `$name`, or give one that isn't in the text, you will get a compile error. The same happens if you use a connection outside its
+block, or in two async blocks at once.
 
-A problem of the server has every field that it sent: the code (SQLSTATE), the message, the detail, the hint, the place in the
-statement, the table, the column, the constraint and the rest. The fields that can quote data of the database are left out of
-`message of problem`, so you choose whether to print them.
+## Handling problems
 
-The server stops a statement after 3 minutes, or after the `$limit` of the access. To give one statement another limit, use
-`execute statement on (database limited to 10_000 milliseconds)`. If no answer comes 5 seconds after that, the program closes
-the connection and gives `$late`.
+For errors from the server, you get all the details: the code (SQLSTATE), the message, the detail, the hint, the position in the statement,
+the table, the column, the constraint and so on. Some of them can include data from your database. Those aren't part of `message of problem`,
+and you can decide whether to log them.
 
-When a statement of a transaction fails and the program goes on, the server undoes the whole transaction at the end. The result is
-then `$rolledBack`, and never a success.
+Statements are cancelled after 3 minutes, or after the `$limit` of the access. For a single statement, use `execute statement on (database
+limited to 10_000 milliseconds)`. If there is still no response 5 seconds later, the connection is closed and you get `$late`.
+
+If a statement in a transaction fails and you continue anyway, everything is undone at the end, and the result is `$rolledBack`.
+
+To retry an operation with the module "retry" of the standard library, check `problem is temporary` first. It's only true when there is no
+risk of doing something twice.
 
 ## Security
 
-- With a password, the server must ask for it by SCRAM-SHA-256 and prove that it knows it too. The library never sends the
-  password, and refuses the older logins, which protect it less.
-- The connection is encrypted, and the certificate of the server must be for the name of the host. The system must trust the
-  authority that signed it, or `$certificates` gives a file with the authority. The program sends nothing of its own,
-  not even the user, before that.
-- The encryption is TLS 1.3 with TLS_AES_256_GCM_SHA384 and keys from ML-KEM-1024. No server accepts these keys with its default
-  settings: you need PostgreSQL 18 or newer, OpenSSL 3.5 or newer, and `ssl_groups = 'MLKEM1024'` in `postgresql.conf`. Older
-  versions can only choose one elliptic curve, and then you get a problem that explains what is missing.
-- `$groups` names the groups that the program accepts. `["MLKEM1024", "X25519MLKEM768"]` is for a server of others that does not have
-  ML-KEM-1024, and its keys are weaker. The program checks the group before the login.
-- `access with [$encryption (PostgresqlEncryption [$none (nothing)])]` turns all of this off. Others on the network can
-  then read and change the statements and the rows, so use it only for a server on the same machine or on a network of your own.
-- Only native programs (`espuki build`) can encrypt. `espuki run` gives a problem instead.
+Connections are encrypted with TLS 1.3, TLS_AES_256_GCM_SHA384 and ML-KEM-1024 keys. This isn't the default in PostgreSQL. You will need version
+18 or later with OpenSSL 3.5 or later, and this line in `postgresql.conf`: `ssl_groups = 'MLKEM1024'`. With an older version, you will get a
+problem that explains what is missing.
 
-## Tests
+The certificate of the server must be valid for its host and signed by an authority that your system trusts. For another authority, use
+`$certificates` with its file. Nothing is sent before this check, not even the name of the user.
 
-`tests/run.sh <espuki> <IP address>` builds the tests and compares what they print with `tests/expected`. You need a test server
-whose user `postgres` has the password `only-for-tests`. The tests only make temporary tables.
+Passwords are checked with SCRAM-SHA-256, and are never sent to the server. The server also has to prove that it knows the password. Older login
+methods aren't supported.
 
-## Missing features
+There are two options for servers without ML-KEM-1024:
 
-- Joins and groups in the queries made with functions.
-- `copy ... to stdout`. `read query from database in parts of N each {...}` reads large results.
-- The binding of a login to the certificate of the server.
-- Types for arrays, dates and enums, which a program reads and writes as text.
+* If the server isn't yours, you can also accept weaker keys, with `["MLKEM1024", "X25519MLKEM768"]` in `$groups`.
+* To turn off encryption, use `access with [$encryption (PostgresqlEncryption [$none (nothing)])]`. Anybody on the network can then read and
+  change your data. Only do this on your own computer or in a private network.
+
+Encryption only works in native programs. Use `espuki build`, and not `espuki run`.
+
+## What's missing
+
+* joins and groups in the query functions
+* `copy ... to stdout`. For large results, use `read query from database in parts of N each {...}`
+* channel binding, to tie a login to the certificate of the server
+* types for arrays, dates and enums. You can read and write them as text
+
+## Development
+
+To run the tests, you will need a PostgreSQL server with the user `postgres` and the password `only-for-tests`:
+
+```sh
+tests/run.sh <espuki> <IP address>
+```
+
+They only create temporary tables. The output is compared with the files in `tests/expected`.
