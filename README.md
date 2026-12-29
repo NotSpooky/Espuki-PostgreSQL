@@ -9,7 +9,7 @@ You can use it with PostgreSQL 10 or later. We have tested it with 17.12 and 18.
 Add the library to your project:
 
 ```sh
-espuki library add <folder> postgresql <address of this repository> <commit>
+espuki library add <folder> postgresql https://github.com/NotSpooky/Espuki-PostgreSQL.git <commit>
 ```
 
 Here is an example with a query. The rows are converted to your own struct:
@@ -205,3 +205,7 @@ tests/run.sh <espuki> <IP address>
 ```
 
 They only create temporary tables. The output is compared with the files in `tests/expected`.
+
+## License
+
+BSD 2-Clause. See [LICENSE](LICENSE).
