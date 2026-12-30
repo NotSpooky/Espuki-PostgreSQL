@@ -3,16 +3,16 @@ import "../postgresql.espuki".
 import "server.espuki".
 import "streams" only [{port number}].
 
-shell {report PostgresqlAccess $access} Nothing {
+To {report PostgresqlAccess $access} Nothing {
   with postgresql access for NaturalNumber run {_ → database. execute (statement "select 1") on database}; shown _; print _.
 }.
 
-core {PostgresqlAccess $access without its password} PostgresqlAccess {access with [$password nothing]}.
-core {PostgresqlAccess $access as U8String $other} PostgresqlAccess {access with [$password (password other)]}.
-core {PostgresqlAccess $access to database U8String $name} PostgresqlAccess {access with [$database name]}.
-core {PostgresqlAccess $access through port (port number) $other} PostgresqlAccess {access with [$port other]}.
+The {PostgresqlAccess $access without its password} PostgresqlAccess {access with [$password nothing]}.
+The {PostgresqlAccess $access as U8String $other} PostgresqlAccess {access with [$password (password other)]}.
+The {PostgresqlAccess $access to database U8String $name} PostgresqlAccess {access with [$database name]}.
+The {PostgresqlAccess $access through port (port number) $other} PostgresqlAccess {access with [$port other]}.
 
-shell {main} Nothing {
+To {main} Nothing {
   server address; match [
     $failed {throw (_ $message)},
     $succeeded {

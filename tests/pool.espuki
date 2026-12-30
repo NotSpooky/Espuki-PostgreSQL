@@ -5,34 +5,34 @@ import "server.espuki".
 
 Struct [$number NaturalNumber] → Found.
 
-core {found (Result of (List of Found) or PostgresqlProblem) $result} U8String {
+The {found (Result of (List of Found) or PostgresqlProblem) $result} U8String {
   result match [$failed {message of _}, $succeeded {(_ map {U8String of (_ $number)}) separated by ","}]
 }.
 
-core {line of U8String $name with U8String $text} TerminalText {TerminalText of ([name, text] separated by ": ")}.
+The {line of U8String $name with U8String $text} TerminalText {TerminalText of ([name, text] separated by ": ")}.
 
 # The number that identifies the connection in the server.
-core {session} Statement {statement "select pg_backend_pid() as number"}.
-core {waiting for NaturalNumber $number} Statement {
+The {session} Statement {statement "select pg_backend_pid() as number"}.
+The {waiting for NaturalNumber $number} Statement {
   statement "select $number::bigint as number from pg_sleep(0.05)" with [$number number]
 }.
-core {kinds in (List of U8String) $sessions} NaturalNumber {
+The {kinds in (List of U8String) $sessions} NaturalNumber {
   length of (sessions fold from ((Map [$key U8String, $value Nothing]) of []) {(_ $accumulated) with (_ $item) as nothing})
 }.
-core {U8String $first beside U8String $second} (List of U8String) {[first, second]}.
-core {different sessions (List of U8String) $sessions} TerminalText {line of "connections used" with (U8String of (kinds in sessions))}.
+The {U8String $first beside U8String $second} (List of U8String) {[first, second]}.
+The {different sessions (List of U8String) $sessions} TerminalText {line of "connections used" with (U8String of (kinds in sessions))}.
 
-shell {session on PostgresqlPool $pool} U8String {on pool for (List of Found) run {number of the session on _}; found _}.
+To {session on PostgresqlPool $pool} U8String {on pool for (List of Found) run {number of the session on _}; found _}.
 
 # Starts work that goes on after this function ended, as the one of a server. The compiler refuses it for the pool of a block.
-shell {start a session on LastingPool $pool telling (Queue of U8String) $sessions} Nothing {
+To {start a session on LastingPool $pool telling (Queue of U8String) $sessions} Nothing {
   async {
     on pool for (List of Found) run {number of the session on _}; found _ → number.
     put number in sessions
   }.
 }.
 
-shell {use LastingPool $pool after its blocks} Nothing {
+To {use LastingPool $pool after its blocks} Nothing {
   queue U8String → sessions.
   # Three blocks share two connections.
   start a session on pool telling sessions.
@@ -42,17 +42,17 @@ shell {use LastingPool $pool after its blocks} Nothing {
   await (all of telling); different sessions _; print _.
 }.
 
-core {told U8String? $session} U8String {session!}.
+The {told U8String? $session} U8String {session!}.
 
-shell {told by (Queue of U8String) $sessions} U8String {take from sessions; told _}.
+To {told by (Queue of U8String) $sessions} U8String {take from sessions; told _}.
 
-shell {use PostgresqlPool $pool} Nothing {
+To {use PostgresqlPool $pool} Nothing {
   # Six blocks share three connections.
   [1, 2, 3, 4, 5, 6] map async {session on pool} → working.
   await (all of working); different sessions _; print _.
 }.
 
-shell {use again PostgresqlPool $pool} Nothing {
+To {use again PostgresqlPool $pool} Nothing {
   # The next user of the connection does not find the temporary table, the setting or the transaction of the last one.
   on pool for NaturalNumber run {
     _ → database.
@@ -79,7 +79,7 @@ shell {use again PostgresqlPool $pool} Nothing {
 }.
 
 # Uses a connection for more time than the pool lets others wait.
-shell {slow session on PostgresqlPool $pool} U8String {
+To {slow session on PostgresqlPool $pool} U8String {
   on pool for (List of Found) run {
     _ → database.
     read Found rows of (statement "select 1::bigint as number from pg_sleep(0.3)") from database
@@ -87,14 +87,14 @@ shell {slow session on PostgresqlPool $pool} U8String {
 }.
 
 # Stops the wait for a connection, so it always throws the exception of a cancelled block.
-shell {cancelled session on PostgresqlPool $pool} U8String {
+To {cancelled session on PostgresqlPool $pool} U8String {
   async {session on pool} → waiting.
   wait 20 milliseconds.
   cancel waiting.
   await waiting
 }.
 
-shell {compete for PostgresqlPool $pool} Nothing {
+To {compete for PostgresqlPool $pool} Nothing {
   # The second block finds the only connection in use and does not wait until it is free.
   async {slow session on pool} → slow.
   async {session on pool} → waiting.
@@ -110,7 +110,7 @@ shell {compete for PostgresqlPool $pool} Nothing {
 }.
 
 # Blocks whose limit ends at about the moment when a connection is free. A place that got lost would stop the end of the pool.
-shell {compete at the limit for PostgresqlPool $pool} Nothing {
+To {compete at the limit for PostgresqlPool $pool} Nothing {
   # The login takes longer than the limit, so the connection starts before.
   session on pool; different sessions (_ beside _); print _.
   (0 until 200) map async {short session on pool} → working.
@@ -120,22 +120,22 @@ shell {compete at the limit for PostgresqlPool $pool} Nothing {
   different sessions (first beside second); print _.
 }.
 
-shell {short session on PostgresqlPool $pool} Boolean {
+To {short session on PostgresqlPool $pool} Boolean {
   on pool for NaturalNumber run {_ → database. execute (statement "select 1") on database}; is expected _
 }.
 
 # Whether a result is one row or a wait that was too long, the two that a pool in use can give.
-core {is expected (Result of NaturalNumber or PostgresqlProblem) $result} Boolean {
+The {is expected (Result of NaturalNumber or PostgresqlProblem) $result} Boolean {
   result match [
     $succeeded {_ equals 1},
     $failed {(message of _) equals "Every connection of the pool was in use for 5 milliseconds."}
   ]
 }.
-core {outcomes in (List of Boolean) $expected} TerminalText {
+The {outcomes in (List of Boolean) $expected} TerminalText {
   line of "expected results at the limit" with (U8String of (count of expected where {_}))
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   server address; match [
     $failed {throw (_ $message)},
     $succeeded {
@@ -162,7 +162,7 @@ shell {main} Nothing {
 }.
 
 # The number of the session, after some time in which other blocks need a connection too.
-shell {number of the session on PostgresqlConnection $database} (Result of (List of Found) or PostgresqlProblem) {
+To {number of the session on PostgresqlConnection $database} (Result of (List of Found) or PostgresqlProblem) {
   read Found rows of (waiting for 1) from database → waited.
   waited match [$failed {waited}, $succeeded {read Found rows of session from database}]
 }.

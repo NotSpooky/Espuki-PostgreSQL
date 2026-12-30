@@ -11,46 +11,46 @@ import "types".
 import "values.espuki".
 
 # A table of the database whose rows are values of a type: each field is the column with its name.
-core {Table of Type $rowType} Type {Struct [$name U8String]}.
+The {Table of Type $rowType} Type {Struct [$name U8String]}.
 
 # A part of an SQL text: a fixed text, or a value that travels apart from it.
 Sum [$text U8String, $value U8String?] → Part.
 
 # An SQL expression that gives a value of a type.
-core {Column of Type $valueType} Type {Struct [$parts (List of Part)]}.
+The {Column of Type $valueType} Type {Struct [$parts (List of Part)]}.
 
 # A condition on the rows of a table.
 Struct [$parts (List of Part)] → Condition.
 
 # The columns of a table as a struct, which the blocks of conditions receive.
-core {columns of Type $rowType} Type {Struct ((fields of rowType)! map {_ → member. (member $name) (Column of (member $type))})}.
+The {columns of Type $rowType} Type {Struct ((fields of rowType)! map {_ → member. (member $name) (Column of (member $type))})}.
 
 # A query that reads rows of a table: what it takes from the table, the conditions, the order and how many rows. The
 # rows of the table have the type `source`, and the ones of the query the type `rowType`.
-core {Query on Type $source giving Type $rowType} Type {
+The {Query on Type $source giving Type $rowType} Type {
   Struct [$table U8String, $conditions (List of Condition), $order (List of U8String), $limit NaturalNumber?, $skipped NaturalNumber]
 }.
 
 # A name as SQL writes it, which can have any character.
-core {U8String $name as an identifier} U8String {["\"", (name split by "\"") separated by "\"\"", "\""] separated by ""}.
+The {U8String $name as an identifier} U8String {["\"", (name split by "\"") separated by "\"\"", "\""] separated by ""}.
 
-core {column named Symbol $field} U8String {(column name for field) as an identifier}.
+The {column named Symbol $field} U8String {(column name for field) as an identifier}.
 
 # A table by its name, with its schema before a point if it is not in the search path, as in `sales.orders`.
-core {table U8String $name of Type $rowType} (Table of rowType) {
+The {table U8String $name of Type $rowType} (Table of rowType) {
   assert ((length of (fields of rowType)!) greater than 0) because "The rows of a table have at least one field.".
   (Table of rowType) [$name (((name split by ".") map {_ as an identifier}) separated by ".")]
 }.
 
 # Every row of a table.
-core {all of (Table of (Type $rowType)) $table} (Query on rowType giving rowType) {
+The {all of (Table of (Type $rowType)) $table} (Query on rowType giving rowType) {
   (Query on rowType giving rowType) [$table (table $name), $conditions [], $order [], $limit nothing, $skipped 0]
 }.
 
-core {text U8String $sql} (List of Part) {(List of Part) of [Part [$text sql]]}.
-core {value U8String? $sent} (List of Part) {(List of Part) of [Part [$value sent]]}.
+The {text U8String $sql} (List of Part) {(List of Part) of [Part [$text sql]]}.
+The {value U8String? $sent} (List of Part) {(List of Part) of [Part [$value sent]]}.
 
-core {the columns of Type $rowType} (columns of rowType) {
+The {the columns of Type $rowType} (columns of rowType) {
   (columns of rowType) ((fields of rowType)! map {
     _ → member.
     (member $name) ((Column of (member $type)) [$parts (text (column named (member $name)))])
@@ -58,54 +58,54 @@ core {the columns of Type $rowType} (columns of rowType) {
 }.
 
 # The rows of a query that meet a condition too.
-core {
+The {
   (Query on (Type $source) giving (Type $rowType)) $query where (Block [$input (columns of source), $result Condition]) $condition
 } (Query on source giving rowType) {
   query with [$conditions ((query $conditions) followed by [condition of (the columns of source)])]
 }.
 
 # The columns of a table as a statement lists them.
-core {column list of Type $rowType} U8String {((fields of rowType)! map {column named (_ $name)}) separated by ", "}.
+The {column list of Type $rowType} U8String {((fields of rowType)! map {column named (_ $name)}) separated by ", "}.
 
 # The type of a query with an order, which proves that the table has its column.
-core {type for rows of Type $rowType from Type $source by Symbol $field} Type {
+The {type for rows of Type $rowType from Type $source by Symbol $field} Type {
   assert ((fields of source)! any {(_ $name) equals field}) because "A query orders its rows by a column of the table.".
   Query on source giving rowType
 }.
 
 # The rows of a query in the order of a column, from the smallest value, with the missing ones at the end. A second order
 # counts between equal rows.
-core {
+The {
   (Query on (Type $source) giving (Type $rowType)) $query ordered by Symbol $field
 } (type for rows of rowType from source by field) {
   query with [$order ((query $order) followed by [column named field])]
 }.
 
 # The rows of a query in the order of a column, from the largest value, with the missing ones at the start.
-core {
+The {
   (Query on (Type $source) giving (Type $rowType)) $query ordered down by Symbol $field
 } (type for rows of rowType from source by field) {
   query with [$order ((query $order) followed by [(column named field) joined with " desc"])]
 }.
 
 # At most the first rows of a query.
-core {(Query on (Type $source) giving (Type $rowType)) $query first NaturalNumber $count rows} (Query on source giving rowType) {
+The {(Query on (Type $source) giving (Type $rowType)) $query first NaturalNumber $count rows} (Query on source giving rowType) {
   query with [$limit count]
 }.
 
 # The rows of a query after the first ones.
-core {(Query on (Type $source) giving (Type $rowType)) $query after NaturalNumber $count rows} (Query on source giving rowType) {
+The {(Query on (Type $source) giving (Type $rowType)) $query after NaturalNumber $count rows} (Query on source giving rowType) {
   query with [$skipped count]
 }.
 
 # The struct with some of the fields of another one.
-core {fields (List of Symbol) $names of Type $structType} Type {
+The {fields (List of Symbol) $names of Type $structType} Type {
   assert (not (names any {_ → name. not ((fields of structType)! any {(_ $name) equals name})})) because "Each selected name is a column of the table.".
   Struct ((fields of structType)! keep {_ → member. names contains (member $name)})
 }.
 
 # The query with only some of its columns.
-core {(Query on (Type $source) giving (Type $rowType)) $query select (List of Symbol) $names} (Query on source giving (fields names of rowType)) {
+The {(Query on (Type $source) giving (Type $rowType)) $query select (List of Symbol) $names} (Query on source giving (fields names of rowType)) {
   (Query on source giving (fields names of rowType)) [
     $table (query $table),
     $conditions (query $conditions),
@@ -116,42 +116,42 @@ core {(Query on (Type $source) giving (Type $rowType)) $query select (List of Sy
 }.
 
 # A comparison of a column with a value.
-core {(List of Part) $column compared by U8String $operator with U8String? $value} Condition {
+The {(List of Part) $column compared by U8String $operator with U8String? $value} Condition {
   Condition [$parts (flattened [column, text ([" ", operator, " "] separated by ""), value value])]
 }.
 
 # The conditions that compare a column with a value of its type. A missing value is only equal to a missing one, and a
 # column without a value meets none of the comparisons of order.
-core {(Column of (Type $valueType)) $column is (valueType) $value} Condition {
+The {(Column of (Type $valueType)) $column is (valueType) $value} Condition {
   (sent value) match [
     $none {Condition [$parts ((column $parts) followed by (text " is null"))]},
     $some {(column $parts) compared by "=" with (sent value)}
   ]
 }.
-core {(Column of (Type $valueType)) $column is not (valueType) $value} Condition {
+The {(Column of (Type $valueType)) $column is not (valueType) $value} Condition {
   (sent value) match [
     $none {Condition [$parts ((column $parts) followed by (text " is not null"))]},
     $some {(column $parts) compared by "is distinct from" with (sent value)}
   ]
 }.
-core {(Column of (Type $valueType)) $column less than (valueType) $value} Condition {(column $parts) compared by "<" with (sent value)}.
-core {(Column of (Type $valueType)) $column at most (valueType) $value} Condition {(column $parts) compared by "<=" with (sent value)}.
-core {(Column of (Type $valueType)) $column greater than (valueType) $value} Condition {(column $parts) compared by ">" with (sent value)}.
-core {(Column of (Type $valueType)) $column at least (valueType) $value} Condition {(column $parts) compared by ">=" with (sent value)}.
+The {(Column of (Type $valueType)) $column less than (valueType) $value} Condition {(column $parts) compared by "<" with (sent value)}.
+The {(Column of (Type $valueType)) $column at most (valueType) $value} Condition {(column $parts) compared by "<=" with (sent value)}.
+The {(Column of (Type $valueType)) $column greater than (valueType) $value} Condition {(column $parts) compared by ">" with (sent value)}.
+The {(Column of (Type $valueType)) $column at least (valueType) $value} Condition {(column $parts) compared by ">=" with (sent value)}.
 
-core {Condition $first or Condition $second} Condition {
+The {Condition $first or Condition $second} Condition {
   Condition [$parts (flattened [text "(", first $parts, text ") or (", second $parts, text ")"])]
 }.
-core {Condition $first and Condition $second} Condition {
+The {Condition $first and Condition $second} Condition {
   Condition [$parts (flattened [text "(", first $parts, text ") and (", second $parts, text ")"])]
 }.
-core {not Condition $condition} Condition {Condition [$parts (flattened [text "not (", condition $parts, text ")"])]}.
+The {not Condition $condition} Condition {Condition [$parts (flattened [text "not (", condition $parts, text ")"])]}.
 
 # How far the writing of a statement is.
 Struct [$text U8String, $values (List of (U8String?))] → Writing.
 
 # The statement that some parts write, with a number in the place of each value.
-core {statement in (List of Part) $parts} Statement {
+The {statement in (List of Part) $parts} Statement {
   parts fold from (Writing [$text "", $values []]) {
     _ → step.
     step $accumulated → writing.
@@ -167,7 +167,7 @@ core {statement in (List of Part) $parts} Statement {
 }.
 
 # The conditions of a statement as SQL.
-core {conditions (List of Condition) $conditions} (List of Part) {
+The {conditions (List of Condition) $conditions} (List of Part) {
   (conditions numbered) map {
     _ → place.
     ((place $index) equals 0) match [$true {" where ("}, $false {" and ("}] → start.
@@ -176,7 +176,7 @@ core {conditions (List of Condition) $conditions} (List of Part) {
 }.
 
 # The statement of a query.
-core {statement of (Query on (Type $source) giving (Type $rowType)) $query} Statement {
+The {statement of (Query on (Type $source) giving (Type $rowType)) $query} Statement {
   column list of rowType → columns.
   ((length of (query $order)) equals 0) match [
     $true {""},
@@ -197,12 +197,12 @@ core {statement of (Query on (Type $source) giving (Type $rowType)) $query} Stat
 }.
 
 # The rows of a query.
-shell {rows of (Query on (Type $source) giving (Type $rowType)) $query from PostgresqlConnection $database} (Result of (List of rowType) or PostgresqlProblem) {
+To {rows of (Query on (Type $source) giving (Type $rowType)) $query from PostgresqlConnection $database} (Result of (List of rowType) or PostgresqlProblem) {
   read rowType rows of (statement of query) from database
 }.
 
 # The values of a row in the order of its fields, separated by commas.
-core {values of Type $rowType row (rowType) $row} (List of Part) {
+The {values of Type $rowType row (rowType) $row} (List of Part) {
   (((fields of rowType)! numbered) map {
     _ → place.
     (place $item) $name → name.
@@ -212,7 +212,7 @@ core {values of Type $rowType row (rowType) $row} (List of Part) {
 }.
 
 # The statement that adds some rows to a table. A statement has at most 65535 values.
-core {insertion of (List of (Type $rowType)) $rows in (Table of rowType) $table} Statement {
+The {insertion of (List of (Type $rowType)) $rows in (Table of rowType) $table} Statement {
   assert ((length of rows) greater than 0) because "An insertion has at least one row.".
   column list of rowType → columns.
   (rows numbered) map {
@@ -224,7 +224,7 @@ core {insertion of (List of (Type $rowType)) $rows in (Table of rowType) $table}
 }.
 
 # The type of a statement that changes some columns of a table, which proves that the table has each one with its type.
-core {change type of Type $changesType in Type $rowType} Type {
+The {change type of Type $changesType in Type $rowType} Type {
   (fields of rowType)! → columns.
   assert ((fields of changesType)! all {_ → member. columns contains member}) because "Each change has the name and the type of a column of the table.".
   Statement
@@ -232,7 +232,7 @@ core {change type of Type $changesType in Type $rowType} Type {
 
 # The statement that changes some columns of the rows that meet a condition, as in
 # `change of [$age 31] in people where {(_ $id) is 7}`.
-core {
+The {
   change of (Type $changesType) $changes in (Table of (Type $rowType)) $table where
   (Block [$input (columns of rowType), $result Condition]) $condition
 } (change type of changesType in rowType) {
@@ -247,7 +247,7 @@ core {
 }.
 
 # The statement that removes the rows that meet a condition.
-core {
+The {
   removal from (Table of (Type $rowType)) $table where (Block [$input (columns of rowType), $result Condition]) $condition
 } Statement {
   (condition of (the columns of rowType)) $parts → chosen.
@@ -260,7 +260,7 @@ Struct [$name U8String, $kind U8String, $type U8String, $scale NaturalNumber?, $
 
 # The columns of a table or a view. The server does not know whether a column of a view can be null, so it counts as one that
 # cannot. A domain counts as the type that it limits.
-core {columns in (Table of (Type $rowType)) $table} Statement {
+The {columns in (Table of (Type $rowType)) $table} Statement {
   statement "select a.attname::text as name, t.typname::text as kind, format_type(a.atttypid, a.atttypmod) as type,
       case when t.typname = 'numeric' and m.modifier >= 4 then greatest((((m.modifier - 4) & 2047) # 1024) - 1024, 0) end as scale,
       c.relkind not in ('v', 'm') and not (a.attnotnull or d.typnotnull) as nullable
@@ -273,16 +273,16 @@ core {columns in (Table of (Type $rowType)) $table} Statement {
 }.
 
 # Whether a column only has whole numbers.
-core {TableColumn $column has whole numbers} Boolean {
+The {TableColumn $column has whole numbers} Boolean {
   (["int2", "int4", "int8"] contains (column $kind)) or (column has numbers with at most 0 places)
 }.
 
-core {TableColumn $column has numbers with at most NaturalNumber $places places} Boolean {
+The {TableColumn $column has numbers with at most NaturalNumber $places places} Boolean {
   (column $scale) match [$none {false}, $some {_ at most places}]
 }.
 
 # Whether a field of a type can hold the values of a column, apart from a null. A text holds the text of every value.
-core {Type $valueType holds TableColumn $column} Boolean {
+The {Type $valueType holds TableColumn $column} Boolean {
   (column kind of valueType) match [
     $unsupported {false},
     $optional {_ holds column},
@@ -307,7 +307,7 @@ core {Type $valueType holds TableColumn $column} Boolean {
   ]
 }.
 
-core {Type $valueType can be missing} Boolean {
+The {Type $valueType can be missing} Boolean {
   (column kind of valueType) match [
     $optional {_ → innerType. not (innerType equals Nothing)},
     $unsupported {false},
@@ -318,7 +318,7 @@ core {Type $valueType can be missing} Boolean {
 }.
 
 # Why a field cannot hold the column with its name, or nothing when it can.
-core {difference between Type $valueType named U8String $name and (List of TableColumn) $columns} U8String? {
+The {difference between Type $valueType named U8String $name and (List of TableColumn) $columns} U8String? {
   (first of columns where {(_ $name) equals name}) match [
     $none {(["there is no column `", name, "`"] separated by "")},
     $some {
@@ -337,7 +337,7 @@ core {difference between Type $valueType named U8String $name and (List of Table
 }.
 
 # The result of a comparison of a table with the columns that the database has for it.
-core {(Table of (Type $rowType)) $table compared with (List of TableColumn) $columns} (Result of Nothing or PostgresqlProblem) {
+The {(Table of (Type $rowType)) $table compared with (List of TableColumn) $columns} (Result of Nothing or PostgresqlProblem) {
   ((length of columns) equals 0) match [
     $true {table differs because "the database has no table with this name"},
     $false {
@@ -353,13 +353,13 @@ core {(Table of (Type $rowType)) $table compared with (List of TableColumn) $col
   ]
 }.
 
-core {(Table of (Type $rowType)) $table differs because U8String $reason} (Result of Nothing or PostgresqlProblem) {
+The {(Table of (Type $rowType)) $table differs because U8String $reason} (Result of Nothing or PostgresqlProblem) {
   [$failed (PostgresqlProblem [$table (["The table ", table $name, " differs from its type: ", reason, "."] separated by "")])]
 }.
 
 # Compares the type of a table with the one that the database has, so a program can stop when it starts and not at the first
 # row that does not fit. The table can have more columns than the type.
-shell {compare (Table of (Type $rowType)) $table with PostgresqlConnection $database} (Result of Nothing or PostgresqlProblem) {
+To {compare (Table of (Type $rowType)) $table with PostgresqlConnection $database} (Result of Nothing or PostgresqlProblem) {
   read TableColumn rows of (columns in table) from database; match [
     $failed {failed with _},
     $succeeded {table compared with _}

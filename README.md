@@ -19,11 +19,11 @@ import "postgresql:postgresql.espuki".
 
 Struct [$id Integer, $fullName U8String, $score Float64?] → Player.
 
-core {players from Integer $lowest} Statement {
+The {players from Integer $lowest} Statement {
   statement "select id, full_name, score from players where id >= $lowest order by id" with [$lowest lowest]
 }.
 
-shell {players on PostgresqlConnection $database} (Result of (List of Player) or PostgresqlProblem) {
+To {players on PostgresqlConnection $database} (Result of (List of Player) or PostgresqlProblem) {
   read Player rows of (players from 10) from database
 }.
 ```
@@ -66,9 +66,9 @@ async blocks are still running when the block that started them is finished.
 You don't have to write the SQL yourself. With `import "postgresql:queries.espuki".`, you can build a query from functions:
 
 ```text
-core {people} (Table of Person) {table "people" of Person}.
+The {people} (Table of Person) {table "people" of Person}.
 
-core {adults in U8String $city from Integer $minimumAge} (Query on Person giving (fields [$id, $name] of Person)) {
+The {adults in U8String $city from Integer $minimumAge} (Query on Person giving (fields [$id, $name] of Person)) {
   all of (people); where {((_ $age) at least minimumAge) and ((_ $city) is city)}; ordered by $name; first 10 rows; select [$id, $name]
 }.
 ```
@@ -111,7 +111,7 @@ If a `copy` fails, none of its rows are added.
 With `import "postgresql:migrations.espuki".`, you can keep the tables of your database up to date. Write a list of migrations:
 
 ```text
-core {shop migrations} (List of Migration) {[
+The {shop migrations} (List of Migration) {[
   migration "people" of [statement "create table people (id bigint primary key, name text not null)"],
   migration "ages" of [statement "alter table people add column age bigint"]
 ]}.

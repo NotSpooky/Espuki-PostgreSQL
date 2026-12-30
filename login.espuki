@@ -11,10 +11,10 @@ import "streams".
 
 # The fewest iterations that RFC 7677 allows. With fewer, somebody who pretends to be the server could guess the
 # password from the proof in less time.
-core {fewest iterations} NaturalNumber {4096}.
+The {fewest iterations} NaturalNumber {4096}.
 
 # The most iterations that the program computes, so that a server cannot keep it busy for long.
-core {most iterations} NaturalNumber {1_000_000}.
+The {most iterations} NaturalNumber {1_000_000}.
 
 # What the program sends to prove that it knows the password, and the proof that the server must answer.
 Struct [$message U8String, $expected (byte list)] → LoginProof.
@@ -24,10 +24,10 @@ Sum [$refused U8String, $ready LoginProof] → LoginStep.
 
 # The first message of the login, without its start `n,,`, which says that the program binds no channel. The name
 # of the user goes in the first message of the connection, so this one leaves it empty, as `libpq` does.
-core {first login message with U8String $nonce} U8String {"n=,r=" joined with nonce}.
+The {first login message with U8String $nonce} U8String {"n=,r=" joined with nonce}.
 
 # The value of an attribute, such as `r=...`, of a message of the server.
-core {attribute U8String $name of U8String $message} U8String? {
+The {attribute U8String $name of U8String $message} U8String? {
   name joined with "=" → opening.
   (first of ((message split by ",") keep {_ starts with opening})) match [
     $none {nothing},
@@ -35,13 +35,13 @@ core {attribute U8String $name of U8String $message} U8String? {
   ]
 }.
 
-core {refused login because U8String $reason} LoginStep {LoginStep [$refused reason]}.
+The {refused login because U8String $reason} LoginStep {LoginStep [$refused reason]}.
 
 # No report of a failure shows it.
 U8String hidden in reports → PostgresqlPassword.
 
 # The proof for the first answer of the server, which has the random text of both, the salt and the iterations.
-core {
+The {
   login proof of PostgresqlPassword $password with U8String $nonce for U8String $challenge
 } LoginStep {
   attribute "r" of challenge; match [$none {""}, $some {_}] → bothNonces.
@@ -90,7 +90,7 @@ core {
 }.
 
 # Whether the last answer of the server proves that it knows the password.
-core {U8String $answer proves (byte list) $expected} Boolean {
+The {U8String $answer proves (byte list) $expected} Boolean {
   attribute "v" of answer; match [$none {""}, $some {_}]; bytes from base64 _; match [
     $none {false},
     $some {code _ matches expected}

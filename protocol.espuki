@@ -10,12 +10,12 @@ Struct [$kind Char, $content (byte list)] → ServerMessage.
 Sum [$broken U8String, $read (Struct [$messages (List of ServerMessage), $rest (byte list)])] → Reading.
 
 # The bytes of a whole number that takes 2 bytes, the highest first.
-core {two bytes of (Bounded [$minimum 0, $maximum 65_535]) $number} (byte list) {
+The {two bytes of (Bounded [$minimum 0, $maximum 65_535]) $number} (byte list) {
   [number divided by 256, remainder of number divided by 256]
 }.
 
 # The bytes of a whole number that takes 4 bytes, the highest first.
-core {four bytes of NaturalNumber $number} (byte list) {
+The {four bytes of NaturalNumber $number} (byte list) {
   ((Bounded [$minimum 0, $maximum 4_294_967_295]) of number)! → word.
   [
     word divided by 16_777_216,
@@ -26,12 +26,12 @@ core {four bytes of NaturalNumber $number} (byte list) {
 }.
 
 # The number that 2 bytes hold from a position on.
-core {two byte number in (byte list) $bytes at NaturalNumber $position} NaturalNumber {
+The {two byte number in (byte list) $bytes at NaturalNumber $position} NaturalNumber {
   NaturalNumber of (((bytes at position) times 256) plus (bytes at (position plus 1)!))
 }.
 
 # The number that 4 bytes hold from a position on.
-core {four byte number in (byte list) $bytes at NaturalNumber $position} NaturalNumber {
+The {four byte number in (byte list) $bytes at NaturalNumber $position} NaturalNumber {
   two byte number in bytes at position → high.
   two byte number in bytes at (position plus 2)! → low.
   ((high times 65_536)! plus low)!
@@ -39,19 +39,19 @@ core {four byte number in (byte list) $bytes at NaturalNumber $position} Natural
 
 # A text as the protocol writes it: its bytes in UTF-8 and a 0. The values of a statement do not go this way, so
 # data can have the character 0, which the server refuses.
-core {ended text U8String $text} (byte list) {
+The {ended text U8String $text} (byte list) {
   utf8 bytes of text → bytes.
   assert (not (bytes contains 0)) because "A text for PostgreSQL has no character with the code 0.".
   bytes followed by [0]
 }.
 
 # A message of the program: its kind, the count of its bytes, and its content.
-core {message (byte) $kind with (byte list) $content} (byte list) {
+The {message (byte) $kind with (byte list) $content} (byte list) {
   flattened [[kind], four bytes of ((length of content) plus 4)!, content]
 }.
 
 # The first message of a connection, with the version 3.0 of the protocol and the settings of the session.
-core {start message with (List of (Struct [$name U8String, $value U8String])) $settings} (byte list) {
+The {start message with (List of (Struct [$name U8String, $value U8String])) $settings} (byte list) {
   settings map {_ → setting. (ended text (setting $name)) followed by (ended text (setting $value))}; flattened _ → encoded.
   flattened [[0, 3, 0, 0], encoded, [0]] → content.
   (four bytes of ((length of content) plus 4)!) followed by content
@@ -60,7 +60,7 @@ core {start message with (List of (Struct [$name U8String, $value U8String])) $s
 # The messages that run one statement with its values as text: read it (Parse), give it its values (Bind),
 # describe its columns (Describe), run it (Execute), and end (Sync). The server decides the type of each value
 # from the statement. A value that is nothing is a null.
-core {statement messages U8String $text with (List of (U8String?)) $values} (byte list) {
+The {statement messages U8String $text with (List of (U8String?)) $values} (byte list) {
   values map {
     _ match [
       $none {(byte list) of [255, 255, 255, 255]},
@@ -78,15 +78,15 @@ core {statement messages U8String $text with (List of (U8String?)) $values} (byt
 }.
 
 # The message that ends a connection.
-core {end message} (byte list) {message 88 with []}.
+The {end message} (byte list) {message 88 with []}.
 
 # The messages that arrived whole, and the bytes after them, which wait for more.
-core {
+The {
   (List of ServerMessage) $messages and the bytes (byte list) $bytes after NaturalNumber $position
 } Reading {Reading [$read [$messages messages, $rest (bytes without first position)]]}.
 
 # The complete messages that some bytes hold from a position on, after others that came before.
-core {
+The {
   messages in (byte list) $bytes from NaturalNumber $position after (List of ServerMessage) $before
 } Reading {
   ((length of bytes) minus position)! → left.
@@ -115,7 +115,7 @@ core {
 }.
 
 # The position of the 0 that ends a text, from a position on.
-core {end of text in (byte list) $bytes from NaturalNumber $position} NaturalNumber? {
+The {end of text in (byte list) $bytes from NaturalNumber $position} NaturalNumber? {
   (position less than (length of bytes)) match [
     $false {nothing},
     $true {
@@ -129,7 +129,7 @@ core {end of text in (byte list) $bytes from NaturalNumber $position} NaturalNum
 
 # The names of the columns that a message "RowDescription" has, or nothing when it is broken. Each name goes
 # before 18 bytes that say more about its column.
-core {column names in (byte list) $content} (List of U8String)? {
+The {column names in (byte list) $content} (List of U8String)? {
   ((length of content) less than 2) match [
     $true {nothing},
     $false {NaturalNumber of (two byte number in content at 0) → count. count column names in content from 2 after []}
@@ -137,7 +137,7 @@ core {column names in (byte list) $content} (List of U8String)? {
 }.
 
 # The next column names of a message "RowDescription", after others.
-core {
+The {
   NaturalNumber $count column names in (byte list) $content from NaturalNumber $position after (List of U8String) $before
 } (List of U8String)? {
   (count equals 0) match [
@@ -162,7 +162,7 @@ core {
 
 # The values of a row as text, in the order of the columns, with nothing for a null, or nothing at all when the
 # message "DataRow" is broken.
-core {row values in (byte list) $content} (List of (U8String?))? {
+The {row values in (byte list) $content} (List of (U8String?))? {
   ((length of content) less than 2) match [
     $true {nothing},
     $false {(two byte number in content at 0) row values in content from 2 after []}
@@ -170,7 +170,7 @@ core {row values in (byte list) $content} (List of (U8String?))? {
 }.
 
 # The next values of a row, after others.
-core {
+The {
   NaturalNumber $count row values in (byte list) $content from NaturalNumber $position after (List of (U8String?)) $before
 } (List of (U8String?))? {
   (count equals 0) match [

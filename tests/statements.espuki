@@ -4,9 +4,9 @@ import "server.espuki" only [{server address}, {test access at _}].
 
 Struct [$id Integer, $fullName U8String, $score Float64?, $active Boolean] → Player.
 
-core {line of U8String $text} TerminalText {TerminalText of text}.
+The {line of U8String $text} TerminalText {TerminalText of text}.
 
-core {shown (Result of (List of Player) or PostgresqlProblem) $result} TerminalText {
+The {shown (Result of (List of Player) or PostgresqlProblem) $result} TerminalText {
   line of (result match [
     $failed {message of _},
     $succeeded {
@@ -19,7 +19,7 @@ core {shown (Result of (List of Player) or PostgresqlProblem) $result} TerminalT
   ])
 }.
 
-core {shown (Result of NaturalNumber or PostgresqlProblem) $result} TerminalText {
+The {shown (Result of NaturalNumber or PostgresqlProblem) $result} TerminalText {
   line of (result match [
     $succeeded {(U8String of _) joined with " rows"},
     $failed {
@@ -48,9 +48,9 @@ core {shown (Result of NaturalNumber or PostgresqlProblem) $result} TerminalText
   ])
 }.
 
-core {done} (Result of NaturalNumber or PostgresqlProblem) {[$succeeded 0]}.
+The {done} (Result of NaturalNumber or PostgresqlProblem) {[$succeeded 0]}.
 
-shell {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
+To {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   execute (statement "create temporary table players (id bigint primary key, full_name text not null, score float8, active boolean not null)") on database; shown _; print _.
   execute (statement "insert into players values ($id, $name, $score, $active)" with [$id 1, $name "Ada O'Hara; drop table players", $score (1.5), $active true]) on database; shown _; print _.
   execute (statement "insert into players values ($id, $name, null, false), ($id + 1, 'ñandú 🚀', 2, true)" with [$id 2, $name ""]) on database; shown _; print _.
@@ -68,7 +68,7 @@ shell {use PostgresqlConnection $database} (Result of NaturalNumber or Postgresq
   done
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   server address; match [
     $failed {throw (_ $message)},
     $succeeded {

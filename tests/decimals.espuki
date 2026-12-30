@@ -5,12 +5,12 @@ import "decimal".
 import "server.espuki".
 
 Struct [$id Integer, $amount (Decimal 2), $rate (Decimal 6)?] → Payment.
-core {payments} (Table of Payment) {table "payments" of Payment}.
-core {some payments} (List of Payment) {[
+The {payments} (Table of Payment) {table "payments" of Payment}.
+The {some payments} (List of Payment) {[
   Payment [$id 1, $amount (decimal "12345678901234567890.05"), $rate ((decimal "0.000001"))],
   Payment [$id 2, $amount (decimal "-0.10"), $rate nothing]
 ]}.
-core {listed (Result of (List of Payment) or PostgresqlProblem) $result} TerminalText {
+The {listed (Result of (List of Payment) or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [
     $failed {message of _},
     $succeeded {
@@ -21,7 +21,7 @@ core {listed (Result of (List of Payment) or PostgresqlProblem) $result} Termina
     }
   ])
 }.
-shell {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
+To {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   execute (statement "create temporary table payments (id bigint, amount numeric, rate numeric)") on database; shown _; print _.
   execute (insertion of (some payments) in payments) on database; shown _; print _.
   rows of (all of (payments); where {(_ $amount) less than (decimal "1.00")}) from database; listed _; print _.
@@ -30,7 +30,7 @@ shell {use PostgresqlConnection $database} (Result of NaturalNumber or Postgresq
   rows of (all of payments; ordered by $id) from database; listed _; print _.
   execute (statement "drop table payments") on database
 }.
-shell {main} Nothing {
+To {main} Nothing {
   server address; match [
     $failed {throw (_ $message)},
     $succeeded {

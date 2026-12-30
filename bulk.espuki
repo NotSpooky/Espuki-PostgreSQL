@@ -12,7 +12,7 @@ import "values.espuki".
 
 # A value as the text format of `copy` writes it: `\N` for a null, and a backslash before the characters that end a
 # value or a row and before each backslash.
-core {copied U8String? $value} U8String {
+The {copied U8String? $value} U8String {
   value match [
     $none {"\\N"},
     $some {
@@ -22,7 +22,7 @@ core {copied U8String? $value} U8String {
 }.
 
 # The message "CopyData" with some rows.
-core {copy message of (List of (Type $rowType)) $rows} (byte list) {
+The {copy message of (List of (Type $rowType)) $rows} (byte list) {
   rows map {
     _ → row.
     ((fields of rowType)! map {_ $name → name. copied (sent (row name))}) separated by "\t"; joined with "\n"
@@ -30,35 +30,35 @@ core {copy message of (List of (Type $rowType)) $rows} (byte list) {
   message 100 with (utf8 bytes of text)
 }.
 
-core {copy statement for (Table of (Type $rowType)) $table} Statement {
+The {copy statement for (Table of (Type $rowType)) $table} Statement {
   column list of rowType → columns.
   Statement [$text (["copy ", table $name, " (", columns, ") from stdin"] separated by ""), $values []]
 }.
 
 # The messages that end a copy: that its data is complete, or that the program gave up, which undoes all of it.
-core {copy end} (byte list) {(message 99 with []) followed by (message 83 with [])}.
+The {copy end} (byte list) {(message 99 with []) followed by (message 83 with [])}.
 
-core {no more (List of (Type $rowType)) $rows} Boolean {(length of rows) equals 0}.
-core {NaturalNumber $count and (List of (Type $rowType)) $rows} NaturalNumber {(count plus (length of rows))!}.
-core {ServerAnswer $answer waits for data} Boolean {(answer $messages) end with ["G"]}.
+The {no more (List of (Type $rowType)) $rows} Boolean {(length of rows) equals 0}.
+The {NaturalNumber $count and (List of (Type $rowType)) $rows} NaturalNumber {(count plus (length of rows))!}.
+The {ServerAnswer $answer waits for data} Boolean {(answer $messages) end with ["G"]}.
 
 # The result of a write as the one of an operation.
-core {result of sending (Result of Nothing or SystemError) $given} (Result of Nothing or PostgresqlProblem) {
+The {result of sending (Result of Nothing or SystemError) $given} (Result of Nothing or PostgresqlProblem) {
   given match [$failed {system failure _}, $succeeded {finished login}]
 }.
 
-core {(Result of StatementAnswer or PostgresqlProblem) $result ends the copy} (Result of NaturalNumber or PostgresqlProblem) {
+The {(Result of StatementAnswer or PostgresqlProblem) $result ends the copy} (Result of NaturalNumber or PostgresqlProblem) {
   result match [$failed {failed with _}, $succeeded {count in _}]
 }.
 
-core {answer in (Result of ServerAnswer or PostgresqlProblem) $result} (Result of StatementAnswer or PostgresqlProblem) {
+The {answer in (Result of ServerAnswer or PostgresqlProblem) $result} (Result of StatementAnswer or PostgresqlProblem) {
   result match [$failed {failed with _}, $succeeded {statement answer in _}]
 }.
 
 # Adds many rows to a table with one `copy`. The block gives the next rows for the count of the ones before them, and an
 # empty list at the end. Gives how many rows the server added, which is all of them or none. While the copy goes on, the block
 # cannot use the connection.
-shell {
+To {
   copy into (Table of (Type $rowType)) $table on PostgresqlConnection $database each
   (ShellBlock [$input NaturalNumber, $result (List of rowType)]) $next
 } (Result of NaturalNumber or PostgresqlProblem) {
@@ -93,7 +93,7 @@ shell {
 
 # Sends the parts of a copy until an empty one. The server reads and drops them after a problem, which its answer at the end
 # has.
-shell {
+To {
   send rows of Type $rowType after NaturalNumber $count to SystemStream $stream within NaturalNumber $limit each
   (ShellBlock [$input NaturalNumber, $result (List of rowType)]) $next
 } (Result of Nothing or PostgresqlProblem) {
@@ -115,33 +115,33 @@ shell {
 }.
 
 # Adds the rows of a list to a table with one `copy`, faster than `insertion of _ in _` for many rows.
-shell {
+To {
   copy (List of (Type $rowType)) $rows into (Table of rowType) $table on PostgresqlConnection $database
 } (Result of NaturalNumber or PostgresqlProblem) {
   copy into table on database each {part of rows after _}
 }.
 
 # The next 10000 rows of a list.
-core {part of (List of (Type $rowType)) $rows after NaturalNumber $count} (List of rowType) {
+The {part of (List of (Type $rowType)) $rows after NaturalNumber $count} (List of rowType) {
   (rows without first count) → left.
   ((length of left) greater than 10_000) match [$true {first 10_000 of left}, $false {left}]
 }.
 
 # The statements that read a query in parts, through a cursor of the server.
-core {cursor for (Query on (Type $source) giving (Type $rowType)) $query} Statement {
+The {cursor for (Query on (Type $source) giving (Type $rowType)) $query} Statement {
   statement of query → asked.
   asked with [$text ("declare espuki_rows no scroll cursor for " joined with (asked $text))]
 }.
 
-core {fetch NaturalNumber $size rows} Statement {
+The {fetch NaturalNumber $size rows} Statement {
   Statement [$text (["fetch ", U8String of size, " from espuki_rows"] separated by ""), $values []]
 }.
 
-core {NaturalNumber $count rows read} (Result of NaturalNumber or PostgresqlProblem) {[$succeeded count]}.
+The {NaturalNumber $count rows read} (Result of NaturalNumber or PostgresqlProblem) {[$succeeded count]}.
 
 # Reads the rows of a query in parts of at most `size` rows, in one transaction, and runs a block with each part. Gives how many
 # rows it read.
-shell {
+To {
   read (Query on (Type $source) giving (Type $rowType)) $query from PostgresqlConnection $database in parts of (Bounded [$minimum 1, $maximum 1_000_000]) $size
   each (ShellBlock [$input (List of rowType), $result Nothing]) $work
 } (Result of NaturalNumber or PostgresqlProblem) {
@@ -154,10 +154,10 @@ shell {
   }
 }.
 
-core {fetch statement of (Bounded [$minimum 1, $maximum 1_000_000]) $size} Statement {fetch (NaturalNumber of size) rows}.
+The {fetch statement of (Bounded [$minimum 1, $maximum 1_000_000]) $size} Statement {fetch (NaturalNumber of size) rows}.
 
 # Reads parts until an empty one.
-shell {
+To {
   read the parts of Type $rowType after NaturalNumber $count from PostgresqlConnection $database with Statement $next each
   (ShellBlock [$input (List of rowType), $result Nothing]) $work
 } (Result of NaturalNumber or PostgresqlProblem) {

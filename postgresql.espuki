@@ -45,7 +45,7 @@ Sum [
 ] → PostgresqlProblem.
 
 # The milliseconds that a statement can take.
-core {statement milliseconds} Type {Bounded [$minimum 1, $maximum 2_147_483_647]}.
+The {statement milliseconds} Type {Bounded [$minimum 1, $maximum 2_147_483_647]}.
 
 # How a connection is protected from others on the network. With `$verified`, everything after the first request is
 # encrypted, and the server proves that it is the host with a certificate that the system trusts, or one that the
@@ -73,7 +73,7 @@ Struct [
 
 # The access to a database as a user at a host, with the port 5432, a verified and encrypted connection, no password, 3
 # minutes for each statement and 10 seconds to connect and to log in.
-core {access to U8String $database as U8String $user at U8String $host} PostgresqlAccess {
+The {access to U8String $database as U8String $user at U8String $host} PostgresqlAccess {
   PostgresqlAccess [
     $host host,
     $port 5432,
@@ -96,12 +96,12 @@ Exclusive of (Scoped of (Struct [
 
 # A connection whose statements have another limit, for one statement or a few, as in
 # `execute report on (database limited to 600_000 milliseconds)`.
-core {PostgresqlConnection $database limited to (statement milliseconds) $limit milliseconds} PostgresqlConnection {
+The {PostgresqlConnection $database limited to (statement milliseconds) $limit milliseconds} PostgresqlConnection {
   database with [$limit (NaturalNumber of limit)]
 }.
 
 # A problem in one line that never quotes data of the database.
-core {message of PostgresqlProblem $problem} U8String {
+The {message of PostgresqlProblem $problem} U8String {
   problem match [
     $refused {
       _ → refused.
@@ -129,7 +129,7 @@ core {message of PostgresqlProblem $problem} U8String {
 
 # Connects to a database, runs code with the connection and closes it, also when the code throws or something cancels
 # it. It gives what the code gives, or why the program could not connect.
-shell {
+To {
   with postgresql PostgresqlAccess $access for Type $resultType run
   (ShellBlock [$input PostgresqlConnection, $result (Result of resultType or PostgresqlProblem)]) $work
 } (Result of resultType or PostgresqlProblem) {
@@ -151,7 +151,7 @@ Scoped of LastingPool → PostgresqlPool.
 
 # A pool of at most `size` connections, which stay until the program ends. A connection starts when the code first needs it. Code that
 # waits for a free one for more milliseconds than the limit fails, after 30 seconds when the program gives no limit.
-shell {
+To {
   lasting postgresql pool of (Bounded [$minimum 1, $maximum 1000]) $size connections
   (and wait limit (statement milliseconds) $waitLimit or 30_000) to PostgresqlAccess $access
 } LastingPool {
@@ -162,7 +162,7 @@ shell {
 
 # Runs code with a pool, as `lasting postgresql pool of _ connections to _` makes it, and closes its connections at the end, which waits
 # for the code that still uses one.
-shell {
+To {
   with postgresql pool of (Bounded [$minimum 1, $maximum 1000]) $size connections
   (and wait limit (statement milliseconds) $waitLimit or 30_000) to PostgresqlAccess $access for Type $resultType run
   (ShellBlock [$input PostgresqlPool, $result resultType]) $work
@@ -174,7 +174,7 @@ shell {
 # Lends a connection of a pool to some code, and waits for one while the others are in use. The next code that gets the
 # connection finds a clean session: no transaction, no temporary tables and the first settings. A connection that failed, or
 # whose code threw or was cancelled, closes and does not come back.
-shell {
+To {
   on PostgresqlPool $pool for Type $resultType run
   (ShellBlock [$input PostgresqlConnection, $result (Result of resultType or PostgresqlProblem)]) $work
 } (Result of resultType or PostgresqlProblem) {
@@ -185,13 +185,13 @@ shell {
 }.
 
 # Lends a connection of a pool that stays until the program ends, as for the pool of a block.
-shell {
+To {
   on LastingPool $lasting for Type $resultType run
   (ShellBlock [$input PostgresqlConnection, $result (Result of resultType or PostgresqlProblem)]) $work
 } (Result of resultType or PostgresqlProblem) {on (pool of lasting) for resultType run work}.
 
 # Runs code with the connection in a place that the pool gave, and puts the place back.
-shell {
+To {
   on PooledPlace? $place of PostgresqlPool $pool for Type $resultType run
   (ShellBlock [$input PostgresqlConnection, $result (Result of resultType or PostgresqlProblem)]) $work
 } (Result of resultType or PostgresqlProblem) {
@@ -222,7 +222,7 @@ shell {
 
 # Runs a statement and gives its rows as structs. The statement gives one column for each field of the type, with the name
 # of the field in lowercase and `_` between its words.
-shell {read Type $rowType rows of Statement $asked from PostgresqlConnection $database} (Result of (List of rowType) or PostgresqlProblem) {
+To {read Type $rowType rows of Statement $asked from PostgresqlConnection $database} (Result of (List of rowType) or PostgresqlProblem) {
   answer of database to asked; match [
     $failed {failed with _},
     $succeeded {rowType rows in _}
@@ -230,7 +230,7 @@ shell {read Type $rowType rows of Statement $asked from PostgresqlConnection $da
 }.
 
 # Runs a statement and gives how many rows it changed.
-shell {execute Statement $asked on PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
+To {execute Statement $asked on PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   answer of database to asked; match [
     $failed {failed with _},
     $succeeded {count in _}
@@ -242,7 +242,7 @@ Struct [$text U8String, $values (List of (U8String?))] → Statement.
 
 # The type of a statement, which proves that its text is known when the program is compiled, so data can never be
 # a part of it, and that each name in it has a value and each value has a name.
-core {statement type of U8String $text with Type $valuesType} Type {
+The {statement type of U8String $text with Type $valuesType} Type {
   (numbered text of text) $names → names.
   (List of U8String) of ((fields of valuesType)! map {U8String of (_ $name)}) → given.
   assert (not (names any {_ → name. not (given contains name)})) because "Each name after a `$` in a statement has a value.".
@@ -253,7 +253,7 @@ core {statement type of U8String $text with Type $valuesType} Type {
 # A statement whose text is a constant of the program, with a value for each name after a `$`:
 #
 #   statement "select name from people where age >= $minimumAge" with [$minimumAge 30]
-core {statement U8String $text with (Type $valuesType) $values} (statement type of text with valuesType) {
+The {statement U8String $text with (Type $valuesType) $values} (statement type of text with valuesType) {
   numbered text of text → numbered.
   (Map [$key U8String, $value U8String?]) of (
     (fields of valuesType)! map {
@@ -265,13 +265,13 @@ core {statement U8String $text with (Type $valuesType) $values} (statement type 
 }.
 
 # A statement without values.
-core {statement U8String $text} (statement type of text with (Struct [])) {Statement [$text ((numbered text of text) $text), $values []]}.
+The {statement U8String $text} (statement type of text with (Struct [])) {Statement [$text ((numbered text of text) $text), $values []]}.
 
 # Runs code in a transaction. When the code gives a value, the transaction ends with `commit`, so other connections
 # see its changes. When the code gives a problem, throws or is cancelled, the server undoes them.
 #
 # Inside a transaction, use a savepoint of the server for a part that can fail alone.
-shell {
+To {
   transaction on PostgresqlConnection $database for Type $resultType run
   (ShellBlock [$input PostgresqlConnection, $result (Result of resultType or PostgresqlProblem)]) $work
 } (Result of resultType or PostgresqlProblem) {
@@ -305,7 +305,7 @@ shell {
 }.
 
 # The result of a transaction after its `commit`, for which a server says `ROLLBACK` when it undid the transaction.
-core {(Result of (Type $resultType) or PostgresqlProblem) $result after commit StatementAnswer $answer} (Result of resultType or PostgresqlProblem) {
+The {(Result of (Type $resultType) or PostgresqlProblem) $result after commit StatementAnswer $answer} (Result of resultType or PostgresqlProblem) {
   ((answer $done) equals "COMMIT") match [
     $true {result},
     $false {failed with (PostgresqlProblem [$rolledBack nothing])}
@@ -315,7 +315,7 @@ core {(Result of (Type $resultType) or PostgresqlProblem) $result after commit S
 # Whether the same operation can work later without doing anything twice, for the module "retry": the server undid the work
 # because of other transactions, the program never reached a server that takes connections, or the work did not get a connection
 # of a pool. When a connection was lost or an answer is late, nobody knows whether the server did the work, so the answer is no.
-core {PostgresqlProblem $problem is temporary} Boolean {
+The {PostgresqlProblem $problem is temporary} Boolean {
   problem match [
     $refused {
       _ → refused.

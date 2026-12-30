@@ -6,31 +6,31 @@ import "../queries.espuki".
 import "server.espuki".
 
 Struct [$number Integer, $text U8String?] → Line.
-core {lines} (Table of Line) {table "lines" of Line}.
-core {hard lines} (List of Line) {[
+The {lines} (Table of Line) {table "lines" of Line}.
+The {hard lines} (List of Line) {[
   Line [$number 1, $text ("tab\t, line\n, return\r, backslash \\, \\N, \\. and ñ 🚀")],
   Line [$number 2, $text nothing],
   Line [$number 3, $text ("")]
 ]}.
-core {part after NaturalNumber $count} (List of Line) {
+The {part after NaturalNumber $count} (List of Line) {
   (count less than 100_000) match [
     $true {(count until (count plus 25_000)!) map {_ → number. Line [$number (Integer of number)!, $text ((U8String of number))]}},
     $false {[]}
   ]
 }.
-core {same (Result of (List of Line) or PostgresqlProblem) $result} TerminalText {
+The {same (Result of (List of Line) or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [
     $failed {message of _},
     $succeeded {(_ equals (hard lines)) match [$true {"the same lines"}, $false {"other lines"}]}
   ])
 }.
-core {summary of (List of Line) $part} TerminalText {
+The {summary of (List of Line) $part} TerminalText {
   (first of part) match [$none {""}, $some {U8String of (_ $number)}] → start.
   TerminalText of ([U8String of (length of part), " lines from ", start] separated by "")
 }.
-core {line of Exception $exception} TerminalText {TerminalText of (exception $message)}.
+The {line of Exception $exception} TerminalText {TerminalText of (exception $message)}.
 
-shell {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
+To {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   execute (statement "create temporary table lines (number bigint unique, text text)") on database; shown _; print _.
   copy (hard lines) into lines on database; shown _; print _.
   rows of (all of lines; ordered by $number) from database; same _; print _.
@@ -46,7 +46,7 @@ shell {use PostgresqlConnection $database} (Result of NaturalNumber or Postgresq
   execute (statement "select 1") on database
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   server address; match [
     $failed {throw (_ $message)},
     $succeeded {

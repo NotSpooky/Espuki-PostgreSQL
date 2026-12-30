@@ -17,14 +17,14 @@ Sum [
 # How far the reading of a statement is.
 Struct [$characters (List of Char), $names (List of U8String), $place Place] → StatementReading.
 
-core {Char $character is from Char $first to Char $last} Boolean {(character at least first) and (character at most last)}.
+The {Char $character is from Char $first to Char $last} Boolean {(character at least first) and (character at most last)}.
 
-core {Char $character goes in a name} Boolean {
+The {Char $character goes in a name} Boolean {
   ((character is from "a" to "z") or (character is from "A" to "Z")) or (character is from "0" to "9")
 }.
 
 # A reading after a character of the code of a statement.
-core {StatementReading $reading after code Char $character} StatementReading {
+The {StatementReading $reading after code Char $character} StatementReading {
   (character equals "$") match [
     $true {reading with [$place (Place [$named []])]},
     $false {
@@ -38,12 +38,12 @@ core {StatementReading $reading after code Char $character} StatementReading {
 }.
 
 # The place of a text in a list, if it is there.
-core {place of U8String $sought in (List of U8String) $texts} NaturalNumber? {
+The {place of U8String $sought in (List of U8String) $texts} NaturalNumber? {
   (texts numbered) keep {(_ $item) equals sought}; first of _; match [$none {nothing}, $some {(_ $index)}]
 }.
 
 # A reading after the name of a value ends. A `$` without a name stays as it is.
-core {StatementReading $reading after the name (List of Char) $name} StatementReading {
+The {StatementReading $reading after the name (List of Char) $name} StatementReading {
   U8String of name → text.
   (place of text in (reading $names)) match [
     $some {_ → known. reading with [$characters (flattened [reading $characters, ["$"], (List of Char) of (U8String of (known plus 1)!)])]},
@@ -62,7 +62,7 @@ core {StatementReading $reading after the name (List of Char) $name} StatementRe
   ]
 }.
 
-core {StatementReading $reading after Char $character} StatementReading {
+The {StatementReading $reading after Char $character} StatementReading {
   (reading $place) match [
     $code {reading after code character},
     $quoted {
@@ -104,7 +104,7 @@ core {StatementReading $reading after Char $character} StatementReading {
 
 # The text of a statement with numbers in the places of the names, such as `$minimumAge`. Everything between quotes, or
 # between delimiters such as `$$`, stays as it is.
-core {numbered text of U8String $text} NumberedText {
+The {numbered text of U8String $text} NumberedText {
   StatementReading [$characters [], $names [], $place (Place [$code nothing])] → start.
   ((List of Char) of text) fold from start {(_ $accumulated) after (_ $item)} → almost.
   (almost $place) match [$code {almost}, $quoted {almost}, $named {almost after the name _}, $delimited {almost}] → reading.
@@ -116,19 +116,19 @@ core {numbered text of U8String $text} NumberedText {
 Sum [$optional Type, $bounded Nothing, $decimal NaturalNumber, $plain Nothing, $unsupported Nothing] → ColumnKind.
 
 # The places of the items of a list of `Decimal` numbers, which its type says.
-core {places of (List of (Decimal (NaturalNumber $places))) $numbers} NaturalNumber {places}.
+The {places of (List of (Decimal (NaturalNumber $places))) $numbers} NaturalNumber {places}.
 
 # The kind of a struct type: a `Decimal`, whose only field is `$units`, or one that no column holds.
-core {column kind of struct Type $valueType} ColumnKind {
+The {column kind of struct Type $valueType} ColumnKind {
   ((fields of valueType)! equals ((List of TypeMember) of [TypeMember [$name $units, $type LargeInteger]])) match [
     $true {ColumnKind [$decimal (places of ((List of valueType) of []))]},
     $false {unsupported column}
   ]
 }.
 
-core {unsupported column} ColumnKind {ColumnKind [$unsupported nothing]}.
+The {unsupported column} ColumnKind {ColumnKind [$unsupported nothing]}.
 
-core {column kind of Type $valueType} ColumnKind {
+The {column kind of Type $valueType} ColumnKind {
   (structure of valueType) match [
     $optional {ColumnKind [$optional _]},
     $bounded {ColumnKind [$bounded nothing]},
@@ -150,7 +150,7 @@ core {column kind of Type $valueType} ColumnKind {
 }.
 
 # A value as the text that the server reads, or nothing for a null.
-core {sent (Type $valueType) $value} U8String? {
+The {sent (Type $valueType) $value} U8String? {
   assert (not ((column kind of valueType) equals (unsupported column))) because "A value of a statement is a text, a Boolean, a number or an optional one of them.".
   (column kind of valueType) match [
     $unsupported {nothing},
@@ -167,20 +167,20 @@ core {sent (Type $valueType) $value} U8String? {
 }.
 
 # What the text of a column holds for a type: a value, or a text that is not one of the type.
-core {Cell of Type $valueType} Type {Sum [$fits valueType, $unfit Nothing]}.
+The {Cell of Type $valueType} Type {Sum [$fits valueType, $unfit Nothing]}.
 
 # A value that may be missing as a cell.
-core {(Type $valueType)? $value as a cell} (Cell of valueType) {
+The {(Type $valueType)? $value as a cell} (Cell of valueType) {
   value match [$none {(Cell of valueType) [$unfit nothing]}, $some {(Cell of valueType) [$fits _]}]
 }.
 
 # The value in a cell that has one. The position 0 of an empty list fails its assertion.
-core {value in (Cell of (Type $valueType)) $cell} valueType {
+The {value in (Cell of (Type $valueType)) $cell} valueType {
   (cell match [$fits {(List of valueType) of [_]}, $unfit {(List of valueType) of []}]) at 0
 }.
 
 # The value of a type that the server wrote as text. A null only fits an optional type.
-core {cell of Type $valueType from U8String? $written} (Cell of valueType) {
+The {cell of Type $valueType from U8String? $written} (Cell of valueType) {
   assert (not ((column kind of valueType) equals (unsupported column))) because "A field of a row is a text, a Boolean, a number or an optional one of them.".
   (column kind of valueType) match [
     $unsupported {(Cell of valueType) [$unfit nothing]},
@@ -251,7 +251,7 @@ core {cell of Type $valueType from U8String? $written} (Cell of valueType) {
 }.
 
 # The name of the column for a field: `created_at` for `$createdAt`.
-core {column name for Symbol $field} U8String {
+The {column name for Symbol $field} U8String {
   ((List of Char) of (U8String of field)) map {
     _ → character.
     (character is from "A" to "Z") match [
@@ -265,10 +265,10 @@ core {column name for Symbol $field} U8String {
 Struct [$row NaturalNumber, $column U8String, $reason U8String] → RowProblem.
 
 # The rows of a statement, or why they do not fit.
-core {Rows of Type $rowType} Type {Sum [$unfit RowProblem, $fitting (List of rowType)]}.
+The {Rows of Type $rowType} Type {Sum [$unfit RowProblem, $fitting (List of rowType)]}.
 
 # The names of the columns whose values do not fit the fields of a type. The values have the order of the fields.
-core {columns that do not fit Type $rowType in (List of (U8String?)) $values} (List of U8String) {
+The {columns that do not fit Type $rowType in (List of (U8String?)) $values} (List of U8String) {
   (((fields of rowType)! numbered) map {
     _ → position.
     position $item → member.
@@ -280,7 +280,7 @@ core {columns that do not fit Type $rowType in (List of (U8String?)) $values} (L
 }.
 
 # A row as a struct. The values have the order of the fields.
-core {row of Type $rowType from (List of (U8String?)) $values} rowType {
+The {row of Type $rowType from (List of (U8String?)) $values} rowType {
   rowType (((fields of rowType)! numbered) map {
     _ → position.
     position $item → member.
@@ -289,7 +289,7 @@ core {row of Type $rowType from (List of (U8String?)) $values} rowType {
 }.
 
 # The rows of a statement as structs. The statement must give one column for each field, in any order.
-core {rows of Type $rowType from (List of U8String) $columns with (List of (List of (U8String?))) $rows} (Rows of rowType) {
+The {rows of Type $rowType from (List of U8String) $columns with (List of (List of (U8String?))) $rows} (Rows of rowType) {
   (fields of rowType)! map {column name for (_ $name)} → wanted.
   (wanted keep {_ → name. not (columns contains name)}) followed by (columns keep {_ → name. not (wanted contains name)}) → different.
   (((length of wanted) equals (length of columns)) and ((length of different) equals 0)) match [

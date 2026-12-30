@@ -5,37 +5,37 @@ import "time".
 
 Struct [$total NaturalNumber] → Count.
 
-core {report of Exception $exception} TerminalText {
+The {report of Exception $exception} TerminalText {
   TerminalText of (["An exception went through the transaction: ", exception $message] separated by "")
 }.
 
-core {no value} (Result of NaturalNumber or PostgresqlProblem) {[$succeeded 0]}.
-core {refusal} (Result of NaturalNumber or PostgresqlProblem) {
+The {no value} (Result of NaturalNumber or PostgresqlProblem) {[$succeeded 0]}.
+The {refusal} (Result of NaturalNumber or PostgresqlProblem) {
   [$failed (PostgresqlProblem [$undone "It did not want these changes."])]
 }.
 
-core {count in (Result of (List of Count) or PostgresqlProblem) $result} TerminalText {
+The {count in (Result of (List of Count) or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [
     $failed {message of _},
     $succeeded {((_ map {U8String of (_ $total)}) separated by ", ") joined with " notes"}
   ])
 }.
 
-shell {count notes on PostgresqlConnection $database} Nothing {
+To {count notes on PostgresqlConnection $database} Nothing {
   read Count rows of (statement "select count(*) as total from notes") from database; count in _; print _.
 }.
 
-core {new note U8String $text} Statement {statement "insert into notes values ($text)" with [$text text]}.
+The {new note U8String $text} Statement {statement "insert into notes values ($text)" with [$text text]}.
 
-shell {add U8String $text on PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
+To {add U8String $text on PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   execute (new note text) on database
 }.
 
-core {ending of (Result of (Result of NaturalNumber or PostgresqlProblem) or TimeLimit) $timed} TerminalText {
+The {ending of (Result of (Result of NaturalNumber or PostgresqlProblem) or TimeLimit) $timed} TerminalText {
   timed match [$succeeded {shown _}, $failed {(TerminalText of "The program cancelled the statement.") because "the test sets the limit"}]
 }.
 
-shell {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
+To {use PostgresqlConnection $database} (Result of NaturalNumber or PostgresqlProblem) {
   execute (statement "create temporary table notes (text text not null)") on database; shown _; print _.
   transaction on database for NaturalNumber run {_ → work. add "kept" on work}; shown _; print _.
   count notes on database.
@@ -59,7 +59,7 @@ shell {use PostgresqlConnection $database} (Result of NaturalNumber or Postgresq
   no value
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   server address; match [
     $failed {throw (_ $message)},
     $succeeded {

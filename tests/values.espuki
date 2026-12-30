@@ -1,18 +1,18 @@
 import "../postgresql.espuki".
 import "../values.espuki".
 Struct [$id Integer, $fullName U8String, $score Float64?, $active Boolean, $small (Bounded [$minimum 0, $maximum 9])] → Player.
-core {shown Statement $statement} TerminalText {
+The {shown Statement $statement} TerminalText {
   TerminalText of ([statement $text, (statement $values) map {_ match [$none {"null"}, $some {_}]}; separated by "|"] separated by " <- ")
 }.
-core {shown (Rows of Player) $rows} TerminalText {
+The {shown (Rows of Player) $rows} TerminalText {
   TerminalText of (rows match [
     $unfit {_ → problem. [U8String of (problem $row), problem $column, problem $reason] separated by " / "},
     $fitting {_ map {_ → player. [U8String of (player $id), player $fullName, (player $active) match [$true {"active"}, $false {"idle"}], U8String of (player $small)] separated by ","}; separated by ";"}
   ])
 }.
-core {some U8String $text} U8String? {text}.
-core {no text} U8String? {nothing}.
-shell {main} Nothing {
+The {some U8String $text} U8String? {text}.
+The {no text} U8String? {nothing}.
+To {main} Nothing {
   print (shown (statement "select '$no', $age, $name, $age where $age>$name" with [$age 30, $name "O'Hara $age"])).
   print (shown (statement "select $$it's $age$$, $age, $a$ $$ $b$ $age $a$ || $age" with [$age 30])).
   ["full_name", "id", "score", "active", "small"] → columns.

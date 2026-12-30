@@ -7,9 +7,9 @@ import "streams".
 
 Struct [$server U8String, $port (port number), $usualPort (port number), $earlyPort (port number), $authority FilePath] → Relays.
 
-core {port in U8String $text} (port number) {((port number) of (NaturalNumber from text)!)!}.
+The {port in U8String $text} (port number) {((port number) of (NaturalNumber from text)!)!}.
 
-core {relays in (List of U8String) $arguments} (Result of Relays) {
+The {relays in (List of U8String) $arguments} (Result of Relays) {
   ((length of arguments) equals 5) match [
     $false {[$failed (ValidationError [$message "Give the server, three ports and a file."])]},
     $true {
@@ -26,7 +26,7 @@ core {relays in (List of U8String) $arguments} (Result of Relays) {
 
 input {given relays} (Result of Relays) {program arguments; relays in _}.
 
-core {
+The {
   access to host U8String $host through (port number) $relayPort trusting FilePath? $authority in groups (List of U8String) $groups
 } PostgresqlAccess {
   test access at host; _ with [
@@ -35,14 +35,14 @@ core {
   ]
 }.
 
-core {trusted FilePath $authority} FilePath? {authority}.
-core {nobody} FilePath? {nothing}.
+The {trusted FilePath $authority} FilePath? {authority}.
+The {nobody} FilePath? {nothing}.
 
-shell {report PostgresqlAccess $access} Nothing {
+To {report PostgresqlAccess $access} Nothing {
   with postgresql access for NaturalNumber run {_ → database. execute (statement "select 1") on database}; shown _; print _.
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   given relays; match [
     $failed {throw (_ $message)},
     $succeeded {

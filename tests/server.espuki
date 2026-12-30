@@ -3,7 +3,7 @@ import "../postgresql.espuki".
 
 import "../login.espuki" only [PostgresqlPassword].
 
-core {address in (List of U8String) $arguments} (Result of U8String) {
+The {address in (List of U8String) $arguments} (Result of U8String) {
   (first of arguments) match [
     $none {[$failed (ValidationError [$message "Give the IP address of the test server."])]},
     $some {[$succeeded _]}
@@ -12,10 +12,10 @@ core {address in (List of U8String) $arguments} (Result of U8String) {
 
 input {server address} (Result of U8String) {program arguments; address in _}.
 
-core {password U8String $text} PostgresqlPassword? {PostgresqlPassword of text}.
+The {password U8String $text} PostgresqlPassword? {PostgresqlPassword of text}.
 
 # The access to the test server, whose password protects nothing, with a short limit for statements.
-core {test access at U8String $address} PostgresqlAccess {
+The {test access at U8String $address} PostgresqlAccess {
   (access to "postgres" as "postgres" at address) with [
     $encryption (PostgresqlEncryption [$none nothing]),
     $password (password "only-for-tests"),
@@ -23,6 +23,6 @@ core {test access at U8String $address} PostgresqlAccess {
   ]
 }.
 
-core {shown (Result of NaturalNumber or PostgresqlProblem) $result} TerminalText {
+The {shown (Result of NaturalNumber or PostgresqlProblem) $result} TerminalText {
   TerminalText of (result match [$failed {message of _}, $succeeded {U8String of _}])
 }.
